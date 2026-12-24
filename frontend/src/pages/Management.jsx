@@ -155,9 +155,9 @@ function EnrollmentBanner({ now }) {
   );
 }
 
-function EnrollmentTicket({ course, enrolled, interested, open, full, busy, onAct }) {
+function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, busy, onAct }) {
   const seats = Math.max(0, course.capacity - (course.enrollmentCount || 0));
-  const unavailable = course.canEnroll === false || full;
+  const unavailable = course.canEnroll === false || full || overlaps;
   return (
     <article className="enroll-ticket">
       <Link to={`/proposals/${course.id}`}>
@@ -184,7 +184,9 @@ function EnrollmentTicket({ course, enrolled, interested, open, full, busy, onAc
               ? "처리 중…"
               : enrolled
                 ? "신청 취소"
-                : full
+                : overlaps
+                  ? "같은 시간 신청함"
+                  : full
                   ? "2개 모두 신청함"
                   : unavailable
                     ? "신청 불가"
@@ -260,25 +262,19 @@ export function Enrollments() {
               {message && <p className="success" role="status">{message}</p>}
               {error && <ErrorBox error={error} />}
               {courses.items.length ? (
-                <div
-                  className="enroll-week"
-                  style={{
-                    "--days": days
-                      .map(({ items }) => (items.length ? "minmax(0, 1fr)" : "72px"))
-                      .join(" "),
-                  }}
-                >
+                <div className="enroll-week">
                   {days.map(({ day, items }) => {
                     const chosen = items.some((c) =>
                       enrollments.items.some((e) => e.proposalId === c.id),
                     );
                     return (
                       <section
-                        className={`enroll-day ${items.length ? "" : "off"} ${chosen ? "chosen" : ""}`}
+                        className={`enroll-day ${chosen ? "chosen" : ""}`}
                         key={day ?? "undecided"}
                       >
                         <h3>{day ? <>{day}<span>요일</span></> : "요일 미정"}</h3>
                         <div>
+                          {!items.length && <p className="muted">열리는 수업이 없어요</p>}
                           {items.map((c) => (
                             <EnrollmentTicket
                               key={c.id}
@@ -287,6 +283,13 @@ export function Enrollments() {
                               interested={interests.items.some((p) => p.id === c.id)}
                               open={open}
                               full={demoMode && enrollments.items.length >= 2}
+                              overlaps={courses.items.some(
+                                (other) =>
+                                  other.id !== c.id &&
+                                  other.courseTime &&
+                                  other.courseTime === c.courseTime &&
+                                  enrollments.items.some((e) => e.proposalId === other.id),
+                              )}
                               busy={busy}
                               onAct={act}
                             />
@@ -300,7 +303,7 @@ export function Enrollments() {
                 <p className="empty">아직 개설이 확정된 수업이 없습니다.</p>
               )}
               <p className="enroll-note">
-                신청한 수업은 신청일 안에 취소할 수 있어요. 시간이 겹치는 수업은 함께 신청할 수 없어요.
+                같은 시간에 열리는 수업은 하나만 신청할 수 있어요. 신청한 수업은 신청일 안에 취소할 수 있어요.
               </p>
               {waiting.length > 0 && (
                 <section className="enroll-waiting">

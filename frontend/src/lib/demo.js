@@ -23,11 +23,17 @@ const schoolTimeSlots = [
     label: "수요일 8교시~10교시",
   },
 ];
+// 방과후는 월요일과 수요일 8~10교시에만 열립니다.
 const sampleCourseDetails = {
-  4: { instructorName: "최민서", courseTime: "매주 화요일 16:00–17:00" },
-  5: { instructorName: "윤서진", courseTime: "매주 수요일 16:00–17:00" },
-  6: { instructorName: "한수빈", courseTime: "매주 목요일 16:00–17:00" },
+  4: { instructorName: "최민서", courseTime: "매주 월요일 8교시~10교시" },
+  5: { instructorName: "윤서진", courseTime: "매주 수요일 8교시~10교시" },
+  6: { instructorName: "한수빈", courseTime: "매주 월요일 8교시~10교시" },
 };
+const outdatedCourseTimes = [
+  "매주 화요일 16:00–17:00",
+  "매주 수요일 16:00–17:00",
+  "매주 목요일 16:00–17:00",
+];
 const backendCourseDescription =
   "서버와 데이터베이스의 기초를 배우고, 간단한 웹 API를 직접 만들어 봐요.";
 // 제목과 어긋나 있던 예시 수업의 분류와 설명
@@ -200,7 +206,9 @@ export function createDemo(
         const details = sampleCourseDetails[proposal.id];
         if (!details) continue;
         proposal.instructorName ??= details.instructorName;
-        proposal.courseTime ??= details.courseTime;
+        if (!proposal.courseTime || outdatedCourseTimes.includes(proposal.courseTime)) {
+          proposal.courseTime = details.courseTime;
+        }
         if (
           proposal.id === 4 &&
           proposal.description ===
@@ -427,6 +435,13 @@ export function createDemo(
         throw new Error("이미 신청한 수업입니다.");
       if (s.enrollments.length >= 2)
         throw new Error("최대 2개 수업까지 신청할 수 있습니다.");
+      if (
+        p.courseTime &&
+        s.enrollments.some(
+          (e) => s.proposals.find((course) => course.id === e.proposalId)?.courseTime === p.courseTime,
+        )
+      )
+        throw new Error("같은 시간에 신청한 수업이 있습니다.");
       const enrollment = {
         id: Date.now(),
         proposalId: Number(proposalId),

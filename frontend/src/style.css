@@ -230,6 +230,7 @@ button.chip.active { border-color: var(--ink); background: var(--ink); color: #f
 .week caption span { margin-left: 8px; color: var(--ink-3); font-size: 14px; font-weight: 400; }
 .week th { border: 1px solid var(--line-strong); font-size: 14px; font-weight: 600; }
 .week thead th { height: 32px; }
+.week tbody tr { height: 80px; }
 .week tbody th, .week thead th:first-child { width: 56px; color: var(--ink-2); font-weight: 500; }
 
 .week td { height: 80px; padding: 8px; border: 1px solid var(--line-strong); vertical-align: top; font-size: 14px; line-height: 1.4; }
@@ -662,19 +663,20 @@ footer button.quiet { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 .enroll-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .enroll-summary h2 { font-size: 22px; font-weight: 800; }
 .enroll-summary b { font-size: 22px; font-weight: 800; }
-.enroll-week { display: grid; grid-template-columns: var(--days); border-radius: 8px; background: var(--paper); overflow: hidden; }
+.enroll-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); border-radius: 8px; background: var(--paper); overflow: hidden; }
 .enroll-day + .enroll-day { border-left: 1px solid var(--line); }
 .enroll-day > h3 { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 800; text-align: center; }
 .enroll-day > h3 span { font-size: 14px; font-weight: 500; }
-.enroll-day.off { background: #e8eaee; }
-.enroll-day.off > h3 { color: var(--ink-3); }
-.enroll-day.off > h3 span { display: none; }
 .enroll-day.chosen > h3 { border-color: var(--blue); background: var(--blue); color: #fff; }
 .enroll-day > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 32px 16px; padding: 16px; }
-.enroll-day.off > div { display: none; }
 .enroll-ticket > a { position: relative; display: block; }
 .enroll-ticket .poster { aspect-ratio: 1; }
 .enroll-ticket .poster h3 { font-size: 22px; }
+@media (min-width: 821px) {
+  .enroll-ticket:only-child { grid-column: 1 / -1; }
+  .enroll-ticket:only-child .poster { aspect-ratio: 33 / 16; }
+  .enroll-ticket:only-child .category-art { height: 76%; }
+}
 .enroll-ticket > a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .enroll-stamp { position: absolute; right: 12px; bottom: 12px; display: grid; place-content: center; width: 84px; height: 84px; border: 4px solid var(--blue); border-radius: 50%; background: #fff; color: var(--blue); font-size: 18px; font-weight: 800; line-height: 1.15; text-align: center; rotate: -10deg; animation: stamp 320ms var(--ease) backwards; }
 @keyframes stamp { from { opacity: 0; scale: 1.7; } }
@@ -690,7 +692,6 @@ footer button.quiet { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 
 @media (max-width: 820px) {
   .enroll-week { grid-template-columns: minmax(0, 1fr); }
-  .enroll-day.off { display: none; }
   .enroll-day + .enroll-day { border-left: 0; }
   .enroll-day > h3 { padding: 10px 16px; background: #e8eaee; text-align: left; }
   .enroll-ticket { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 20px; }

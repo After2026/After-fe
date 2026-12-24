@@ -18,17 +18,20 @@ export function isEnrollmentOpen(schedule, now = Date.now()) {
   return Boolean(schedule && now >= schedule.startsAt && now < schedule.endsAt);
 }
 
-// 수업 시간 문구("매주 화요일 16:00–17:00")를 요일별로 묶습니다. 평일은 수업이 없어도 남깁니다.
+// 방과후가 열리는 요일
+export const courseDays = ["월", "수"];
+
+// 수업을 요일별로 묶습니다. 월·수는 수업이 없어도 보여 주고,
+// 서버가 다른 요일이나 요일 없는 수업을 주면 숨기지 않고 뒤에 붙입니다.
 export function groupByDay(courses) {
-  const days = ["월", "화", "수", "목", "금", "토", "일"].map((day) => ({ day, items: [] }));
-  const undecided = { day: null, items: [] };
+  const groups = courseDays.map((day) => ({ day, items: [] }));
   for (const course of courses) {
-    const day = course.courseTime?.match(/([월화수목금토일])요일/)?.[1];
-    (days.find((group) => group.day === day) ?? undecided).items.push(course);
+    const day = course.courseTime?.match(/([월화수목금토일])요일/)?.[1] ?? null;
+    let group = groups.find((entry) => entry.day === day);
+    if (!group) groups.push((group = { day, items: [] }));
+    group.items.push(course);
   }
-  return [...days, undecided].filter(
-    ({ items }, index) => items.length || (index < 5 && undecided.items.length < courses.length),
-  );
+  return groups;
 }
 
 export function clockTime(courseTime = "") {
