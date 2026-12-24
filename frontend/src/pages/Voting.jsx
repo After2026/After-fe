@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext } from "react";
 import { Link, useParams } from "react-router-dom";
 import { service } from "../lib/service";
+import { hasVoted } from "../lib/listing";
 import { Auth, Resource, useResource, ErrorBox, date } from "../ui";
 const options = [
   ["AVAILABLE", "○", "가능"],
@@ -27,6 +28,7 @@ function VoteForm({ p, v, reload }) {
     ),
     [error, setError] = useState(null),
     [saved, setSaved] = useState(false),
+    [submitted, setSubmitted] = useState(hasVoted(v)),
     [busy, setBusy] = useState(false),
     [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -49,6 +51,7 @@ function VoteForm({ p, v, reload }) {
         })),
       });
       setSaved(true);
+      setSubmitted(true);
       setError(null);
     } catch (e) {
       if (["VOTE_CLOSED", "INVALID_STATE"].includes(e.code)) reload();
@@ -147,7 +150,7 @@ function VoteForm({ p, v, reload }) {
                       setSaved(false);
                     }}
                   >
-                    <span>{mark}</span>
+                    <span key={value}>{mark}</span>
                     {label}
                   </button>
                 </div>
@@ -181,20 +184,23 @@ function VoteForm({ p, v, reload }) {
               disabled={
                 !allowed ||
                 busy ||
+                saved ||
                 !v.slots.length ||
                 answered !== v.slots.length
               }
             >
               {busy
                 ? "제출 중…"
+                : saved
+                ? "응답 완료"
                 : answered === v.slots.length
-                  ? "투표 제출하기"
+                  ? submitted ? "수정한 응답 저장하기" : "투표 제출하기"
                   : "모든 시간을 응답해 주세요"}
             </button>
             {error && <ErrorBox error={error} />}
             {saved && (
               <p className="success" role="status">
-                투표가 저장되었습니다.
+                투표가 저장되었습니다. 마감 전까지 수정할 수 있어요.
               </p>
             )}
             <Link className="text-link" to={`/proposals/${p.id}/result`}>
@@ -208,7 +214,7 @@ function VoteForm({ p, v, reload }) {
               <br />
               조정 가능: 일정을 조정하면 가능해요.
               <br />
-              불가: 참여하기 어려워요.
+              불가능: 참여하기 어려워요.
             </p>
             <p className="muted">
               마감 {date(v.deadline)} (한국 시간)
@@ -308,7 +314,7 @@ export function Results() {
                       </div>
                       <small>
                         가능 {s.availableCount}명 · 조정 가능 {s.adjustableCount}
-                        명 · 불가 {s.unavailableCount}명
+                        명 · 불가능 {s.unavailableCount}명
                       </small>
                     </div>
                   ))}

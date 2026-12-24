@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
 import { Auth, Logo, ErrorBox, Icon } from "../ui";
 import WeekTimetable from "../WeekTimetable";
-import bandiLogin from "../assets/bandi-login.svg";
+import PosterWall from "../PosterWall";
 
 const welcomeSteps = [
-  ["제안", "듣고 싶은 수업을 올리고 관심을 모아요"],
-  ["일정 투표", "선생님이 맡으면 대상 학년이 가능한 시간에 투표해요"],
-  ["개설 확정 · 수강신청", "선생님이 정한 시간을 보고 신청해요"],
+  ["제안", "듣고 싶은 수업을 올리고 관심을 모아요."],
+  ["일정 투표", "선생님이 맡으면 대상 학년이 가능한 시간에 투표해요."],
+  ["개설 확정 · 수강신청", "선생님이 정한 시간을 보고 신청해요."],
 ];
 
 const loginSteps = [
@@ -54,7 +54,7 @@ export function Welcome() {
           <h1>
             듣고 싶은 방과후,
             <br />
-            <span className="marker">직접 제안</span>해서 열어요
+            직접 제안해서 열어요
           </h1>
           <p>
             수업을 제안하고 친구들과 가능한 시간에 투표하세요. 시간이 정해지면
@@ -84,9 +84,15 @@ export function Welcome() {
           )}
           {error && <ErrorBox error={error} />}
         </div>
+        <PosterWall />
+      </div>
+      <div className="welcome-flow">
+        <div>
+          <h2>제안이 수업이 되기까지</h2>
+          <AfterSteps steps={welcomeSteps} />
+        </div>
         <WeekTimetable />
       </div>
-      <AfterSteps steps={welcomeSteps} />
     </section>
   );
 }
@@ -139,11 +145,11 @@ export function Login() {
           <h1>
             듣고 싶은 수업,
             <br />
-            이제 <span className="marker">직접</span> 열어요
+            이제 직접 열어요
           </h1>
           <AfterSteps steps={loginSteps} />
         </div>
-        <img src={bandiLogin} alt="" />
+        <PosterWall count={3} />
       </section>
       <section className="login-form">
         <div className="login-form-content">
@@ -349,7 +355,7 @@ export function Signup() {
                 />
               </label>
               <small className="muted">
-                제출 시 서버에서 인증번호를 확인합니다.
+                인증번호는 가입 신청할 때 확인해요.
               </small>
             </section>
             <section className="panel">
@@ -456,14 +462,14 @@ export function Signup() {
                 </label>
               </div>
               <label className="field">
-                이메일 · 선택
+                이메일 (선택)
                 <input
                   name="email"
                   type="email"
                   placeholder="name@example.com"
                 />
               </label>
-              <small className="muted">비밀번호 재설정에 사용됩니다.</small>
+              <small className="muted">비밀번호를 다시 설정할 때 사용해요.</small>
             </section>
             <section className="panel terms">
               <h2>약관 동의</h2>
@@ -488,7 +494,7 @@ export function Signup() {
                     setTerms(e.target.checked);
                   }}
                 />
-                필수 이용약관 동의
+                이용약관 동의 (필수)
               </label>
               <label className="choice">
                 <input
@@ -499,7 +505,7 @@ export function Signup() {
                     setPrivacy(e.target.checked);
                   }}
                 />
-                필수 개인정보 수집·이용 동의
+                개인정보 수집·이용 동의 (필수)
               </label>
               <label className="choice">
                 <input
@@ -509,11 +515,8 @@ export function Signup() {
                     setOptional(e.target.checked);
                   }}
                 />
-                선택 알림 수신
+                알림 수신 (선택)
               </label>
-              <small className="muted">
-                학교의 정식 약관 원문은 서비스 운영 전 연결이 필요합니다.
-              </small>
             </section>
             {error && <ErrorBox error={error} />}
             <div className="form-actions">
