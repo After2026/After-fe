@@ -84,20 +84,22 @@ export function Icon({ name, size = 18, ...props }) {
     </svg>
   );
 }
-export function Logo({ kind = "standard" }) {
+export function Logo({ compact = false }) {
   return (
-    <Link className={`brand brand-${kind}`} to="/">
-      {kind !== "wordmark" && (
-        <span className="logo-symbol">
-          <Icon name="bulb" size={kind === "login" ? 22 : 20} strokeWidth={2} />
-        </span>
-      )}
+    <Link className="brand" to="/">
       <span className="brand-text">
         <strong>After</strong>
-        {kind !== "compact" && <span>우리가 만드는 방과후</span>}
+        {!compact && <span>우리가 만드는 방과후</span>}
       </span>
     </Link>
   );
+}
+// [1, 2, 3] → "1~3학년", [1, 3] → "1·3학년"
+export function gradeLabel(grades = []) {
+  const sorted = [...grades].sort((a, b) => a - b);
+  const consecutive =
+    sorted.length > 2 && sorted.at(-1) - sorted[0] === sorted.length - 1;
+  return `${consecutive ? `${sorted[0]}~${sorted.at(-1)}` : sorted.join("·")}학년`;
 }
 export function date(v) {
   return v
@@ -156,26 +158,9 @@ export function Resource({ resource: r, children }) {
 export function Tag({ status }) {
   return <span className={`tag ${status}`}>{statuses[status] || status}</span>;
 }
-export function CategoryIcon({ category }) {
+export function Progress({ value, max = 20 }) {
   return (
-    <span className={`category-icon ${category}`}>
-      <Icon
-        name={
-          category === "IT"
-            ? "code"
-            : category === "ARTS_PE"
-              ? "globe"
-              : category === "CAREER"
-                ? "book"
-                : "calendar"
-        }
-      />
-    </span>
-  );
-}
-export function Progress({ value, max = 20, tone = "" }) {
-  return (
-    <div className={`progress ${tone}`}>
+    <div className="progress">
       <span
         style={{
           width: `${Math.max(0, Math.min(100, (value / (max || 1)) * 100))}%`,
@@ -184,59 +169,32 @@ export function Progress({ value, max = 20, tone = "" }) {
     </div>
   );
 }
-export function Card({ p, listing = false, interested = false, ownProposal = false }) {
+export function Card({ p, interested = false, ownProposal = false }) {
   const deadline = p.status === "VOTING" ? p.voteDeadline : p.surveyDeadline;
   const teacherVote = p.status === "VOTING" && p.requiresInterest === false;
   const showInterestGoal = !p.awaitingTeacher && !teacherVote;
   return (
     <Link className="proposal-card" to={`/proposals/${p.id}`}>
-      {!listing && <CategoryIcon category={p.category} />}
       <div className="card-copy">
-        <div className="card-meta">
-          <span>
-            {categories[p.category]} · {p.targetGrades?.join("~")}학년
-          </span>
-          <Tag status={p.status} />
-        </div>
-        <div className={listing ? "card-title" : undefined}>
-          <h3>{p.title}</h3>
-          {ownProposal ? (
-            <span className="interest-badge proposal-owner-badge">내 제안</span>
-          ) : interested && (
-            <span className="interest-badge">
-              <Icon name="heart" size={12} />
-              관심
-            </span>
-          )}
-        </div>
-        <small>
-          제안자 {p.proposerName}
-          {!listing && !teacherVote && " · 관심을 모으고 있어요"}
-        </small>
+        <h3>{p.title}</h3>
+        <p className="card-meta">
+          {categories[p.category]} · {gradeLabel(p.targetGrades)} · {p.proposerName} 제안
+          {ownProposal ? <em> · 내 제안</em> : interested && <em> · 관심 표시함</em>}
+        </p>
       </div>
       <div className="card-meter">
+        <span>
+          관심 <b>{p.interestCount}</b>
+          {showInterestGoal ? ` / ${p.threshold}명` : "명"}
+        </span>
         <Progress
           value={p.interestCount}
           max={showInterestGoal ? p.threshold : p.capacity}
-          tone={showInterestGoal && (listing
-            ? p.threshold > 0 && p.interestCount >= p.threshold
-            : p.category === "ARTS_PE") ? "orange" : ""}
         />
-        {!showInterestGoal ? (
-          <span>관심 <b>{p.interestCount}</b>명</span>
-        ) : (
-          <span>
-            {listing && "관심 "}
-            <b>{p.interestCount}</b> / {p.threshold}명
-          </span>
-        )}
-        <small>
-          {listing && deadline
-            ? `마감 ${date(deadline)}`
-            : p.status === "VOTING"
-              ? "투표 진행중"
-              : "상세 보기 →"}
-        </small>
+      </div>
+      <div className="card-state">
+        <Tag status={p.status} />
+        {deadline && <small>{date(deadline)} 마감</small>}
       </div>
     </Link>
   );
