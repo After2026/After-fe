@@ -11,6 +11,7 @@ import {
   Icon,
   Progress,
   date,
+  gradeLabel,
 } from "../ui";
 
 const listingStatuses = ["SURVEYING", "VOTING"];
@@ -249,7 +250,6 @@ function ProposalList({ filters, interests, setSort }) {
                   <Card
                     key={p.id}
                     p={p}
-                    listing
                     ownProposal={isProposalOwner(p, user)}
                     interested={interestedIds.has(String(p.id))}
                   />
@@ -375,7 +375,7 @@ export function Detail() {
         return (
           <section className="proposal-detail">
             <Link className="back" to="/">
-              ‹ 수업제안 / {p.title}
+              ‹ 수업 제안
             </Link>
             <div className="detail-layout">
               <article className="panel detail-main">
@@ -383,17 +383,16 @@ export function Detail() {
                   <Tag status={p.status} />
                   {ownProposal && <span className="tag proposal-owner-badge">내 제안</span>}
                   <span>
-                    {categories[p.category]} · {p.targetGrades?.join("~")}학년
+                    {categories[p.category]}
                   </span>
                 </div>
                 <h1>{p.title}</h1>
                 <p className="muted">
-                  제안자 {p.proposerName} · 희망 정원 {p.capacity || 20}명 ·{" "}
-                  {instructorTypeLabel[p.instructorType] ?? "교내 교사"}
+                  제안자 {p.proposerName}
                 </p>
                 <div className="facts">
                   {[
-                    ["수업 대상", `${p.targetGrades?.join("·")}학년`],
+                    ["수업 대상", gradeLabel(p.targetGrades)],
                     ["희망 정원", `${p.capacity || 20}명`],
                     [
                       "희망 강사",
@@ -441,7 +440,6 @@ export function Detail() {
                       <div className="demand">
                         <strong>{p.interestCount}</strong>
                         <span>/ {p.threshold}명</span>
-                        <Tag status={p.status} />
                       </div>
                       <Progress value={p.interestCount} max={p.threshold} />
                     </>
@@ -474,7 +472,7 @@ export function Detail() {
                           className="text-link"
                           to={`/proposals/${id}/result`}
                         >
-                          투표 결과 보기 →
+                          투표 결과 보기
                         </Link>
                       </div>
                     </>
@@ -503,7 +501,7 @@ export function Detail() {
                       <p>확정된 수업 시간 {p.courseTime}</p>
                       {teacherVote && (
                         <Link className="text-link" to={`/proposals/${id}/result`}>
-                          투표 결과 보기 →
+                          투표 결과 보기
                         </Link>
                       )}
                     </>
@@ -602,14 +600,14 @@ function Interest({ p, user, reload }) {
         aria-controls={open ? "interest-form" : undefined}
         onClick={() => setOpen(!open)}
       >
-        ♡ {p.myInterest ? "관심 표시 수정" : "관심 표시하기"}
+        {p.myInterest ? "관심 표시 수정" : "관심 표시하기"}
       </button>
       <p className="under-button">
-        {p.awaitingTeacher ? "일정 투표가 열리기 전까지 수정할 수 있어요." : "1인당 관심 표시 · 기간 내 수정 가능"}
+        {p.awaitingTeacher ? "일정 투표가 열리기 전까지 수정할 수 있어요." : "마감 전까지 수정할 수 있어요."}
       </p>
       {p.myInterest && (
         <p className="saved-label" role="status">
-          ✓ 관심 표시가 저장되었습니다.
+          관심 표시가 저장되었습니다.
         </p>
       )}
       {open && (
@@ -801,7 +799,7 @@ function ProposalForm({ proposal }) {
             </label>
             {similar?.items?.length > 0 && (
               <div className="warning">
-                <b>ⓘ 비슷한 제안이 있어요.</b>
+                <b>비슷한 제안이 있어요.</b>
                 <p>중복된 수업인지 확인해 주세요.</p>
                 {similar.items.map((p) => (
                   <Link
@@ -809,7 +807,7 @@ function ProposalForm({ proposal }) {
                     className="similar-link"
                     to={`/proposals/${p.id}`}
                   >
-                    {p.title} →
+                    {p.title}
                   </Link>
                 ))}
               </div>
@@ -1050,7 +1048,7 @@ export function My() {
                             <h3>{p.title}</h3>
                             <small>
                               {categories[p.category]} ·{" "}
-                              {p.targetGrades?.join(", ")}학년
+                              {gradeLabel(p.targetGrades)}
                             </small>
                           </div>
                           <Tag status={p.status} />
@@ -1101,17 +1099,17 @@ export function Guide() {
       </div>
       {[
         [
-          "01",
+          1,
           "제안",
           "배우고 싶은 수업을 제안하면 바로 수요조사가 시작돼요.",
         ],
-        ["02", "선생님 접수", "학교 선생님이 제안을 맡고 투표 후보 시간과 마감 일시를 정해요."],
+        [2, "선생님 접수", "학교 선생님이 제안을 맡고 투표 후보 시간과 마감 일시를 정해요."],
         [
-          "03",
+          3,
           "일정 투표",
           "대상 학년 학생이 후보 시간마다 참여할 수 있는지 투표해요.",
         ],
-        ["04", "개설 확정 · 수강신청", "투표가 마감되면 담당 선생님이 시간을 확정해요. 개설된 수업을 확인하고 신청해요."],
+        [4, "개설 확정 · 수강신청", "투표가 마감되면 담당 선생님이 시간을 확정해요. 개설된 수업을 확인하고 신청해요."],
       ].map(([n, t, d]) => (
         <section className="panel guide-step" key={n}>
           <b>{n}</b>
@@ -1122,7 +1120,7 @@ export function Guide() {
         </section>
       ))}
       <Link className="button" to="/">
-        수업제안 둘러보기
+        수업 제안 둘러보기
       </Link>
     </section>
   );

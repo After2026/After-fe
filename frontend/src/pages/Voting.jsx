@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { service } from "../lib/service";
 import { Auth, Resource, useResource, ErrorBox, date } from "../ui";
 const options = [
-  ["AVAILABLE", "✓", "가능"],
+  ["AVAILABLE", "○", "가능"],
   ["ADJUSTABLE", "△", "조정 가능"],
   ["UNAVAILABLE", "×", "불가능"],
 ];
@@ -60,7 +60,7 @@ function VoteForm({ p, v, reload }) {
   return (
     <section className="vote-page">
       <Link className="back" to={`/proposals/${p.id}`}>
-        ‹ 수업제안 / {p.title} / 일정 투표
+        ‹ 제안 상세
       </Link>
       <div className="page-heading">
         <div>
@@ -70,7 +70,7 @@ function VoteForm({ p, v, reload }) {
           </div>
           <h1>{p.title}</h1>
           <p className="subtitle">
-            후보 칸을 누를 때마다 가능 → 조정 가능 → 불가능 순으로 바뀌어요.
+            칸을 누를 때마다 가능, 조정 가능, 불가능 순으로 바뀌어요.
           </p>
         </div>
       </div>
@@ -83,16 +83,13 @@ function VoteForm({ p, v, reload }) {
           <div className="vote-tools">
             <div className="vote-legend">
               <span>
-                <i className="legend available" />
-                가능
+                ○ 가능
               </span>
               <span>
-                <i className="legend adjustable" />
-                조정 가능
+                △ 조정 가능
               </span>
               <span>
-                <i className="legend unavailable" />
-                불가능
+                × 불가능
               </span>
             </div>
             <div className="vote-actions">
@@ -201,7 +198,7 @@ function VoteForm({ p, v, reload }) {
               </p>
             )}
             <Link className="text-link" to={`/proposals/${p.id}/result`}>
-              투표 결과 확인 →
+              투표 결과 보기
             </Link>
           </section>
           <section className="panel voting-guide">
@@ -224,6 +221,10 @@ function VoteForm({ p, v, reload }) {
     </section>
   );
 }
+// 응답자 중 '가능' 비율을 0~4단계로 나눕니다.
+function heatLevel(available, total) {
+  return total ? Math.ceil((available / total) * 4) : 0;
+}
 export function Results() {
   const { user } = useContext(Auth);
   const { id } = useParams(),
@@ -242,15 +243,14 @@ export function Results() {
         return (
           <section className="results-page">
             <Link className="back" to={`/proposals/${id}`}>
-              ‹ 투표 결과
+              ‹ 제안 상세
             </Link>
             <div className="result-header">
               <div>
-                <span className="tag CONFIRMED">응답 현황</span>
                 <h1>{p.title}</h1>
                 <p className="muted">후보 시간별 투표 현황을 확인하세요.</p>
               </div>
-              <section className="dark-panel result-callout">
+              <section className="result-callout">
                 <small>일정 투표 결과</small>
                 <h2>{result.totalRespondents}명 응답</h2>
                 {confirmedTime ? (
@@ -268,7 +268,7 @@ export function Results() {
                     <div key={s.id}>
                       <b>{s.label ?? s.day}</b>
                       <div
-                        className={`heat-cell ${s.availableCount ? "has-votes" : ""}`}
+                        className={`heat-cell heat-${heatLevel(s.availableCount, result.totalRespondents)}`}
                       >
                         <strong>{s.availableCount}명</strong>
                         <small>참여 가능</small>
@@ -278,10 +278,7 @@ export function Results() {
                 </div>
                 <div className="heat-legend">
                   <span>적음</span>
-                  <i />
-                  <i />
-                  <i />
-                  <i />
+                  {[1, 2, 3, 4].map((level) => <i className={`heat-${level}`} key={level} />)}
                   <span>많음</span>
                 </div>
                 {!result.slots.length && (
@@ -319,7 +316,7 @@ export function Results() {
                 {user?.role === "TEACHER" ? (
                   <Link className="button block" to="/teacher">선생님 화면으로</Link>
                 ) : confirmedTime && (
-                  <Link className="button block" to="/enrollments">수강신청 화면 가기 →</Link>
+                  <Link className="button block" to="/enrollments">수강신청 화면 가기</Link>
                 )}
                 <div className="results-actions">
                   <button className="quiet" onClick={r.reload}>

@@ -6,12 +6,12 @@ import {
   Resource,
   useResource,
   ErrorBox,
-  Icon,
   Logo,
   Progress,
   Auth,
   Tag,
   date,
+  gradeLabel,
 } from "../ui";
 
 export function ConfirmedCourses() {
@@ -57,18 +57,18 @@ export function ConfirmedCourses() {
                     <div className="course-catalog-description">
                       <p className="course-catalog-category">
                         {categories[course.category]}
-                        {course.targetGrades?.length > 0 && ` · ${course.targetGrades.join("·")}학년`}
+                        {course.targetGrades?.length > 0 && ` · ${gradeLabel(course.targetGrades)}`}
                       </p>
                       <h2><Link to={`/proposals/${course.id}`}>{course.title}</Link></h2>
                       <p>{course.description?.trim() || "등록된 수업 설명이 없습니다."}</p>
                     </div>
                     <dl className="course-catalog-facts">
                       <div>
-                        <dt><Icon name="calendar" size={16} />운영 시간</dt>
+                        <dt>운영 시간</dt>
                         <dd>{course.courseTime?.trim() || "미정"}</dd>
                       </div>
                       <div>
-                        <dt><Icon name="user" size={16} />담당 선생님</dt>
+                        <dt>담당 선생님</dt>
                         <dd>{course.instructorName?.trim() || (teacher ? user.name : "미정")}</dd>
                       </div>
                     </dl>
@@ -199,7 +199,7 @@ function EnrollmentForm() {
             <div className="enrollment-layout">
               <div className="course-list">
                 <div className="pin-heading">
-                  <b>⌖ 관심 강좌 상단 고정</b>
+                  <b>관심 강좌 먼저 보기</b>
                   <span>관심 표시한 수업을 먼저 보여드려요.</span>
                 </div>
                 {interests.items
@@ -209,15 +209,14 @@ function EnrollmentForm() {
                       className="panel pinned-waiting"
                       key={`waiting-${p.id}`}
                     >
-                      <span className="pin-label">⌖ 관심 강좌</span>
+                      <span className="pin-label">관심 강좌</span>
                       <h2>{p.title}</h2>
                       <p className="muted">
                         아직 수강신청이 열리지 않았습니다. 개설되면 알림함에서
                         확인할 수 있어요.
                       </p>
                       <Link className="quiet" to={`/proposals/${p.id}`}>
-                        {p.status === "VOTING" ? "일정 투표 확인" : "수업 확인"}{" "}
-                        →
+                        {p.status === "VOTING" ? "일정 투표 확인" : "수업 확인"}
                       </Link>
                     </article>
                   ))}
@@ -237,23 +236,17 @@ function EnrollmentForm() {
                         key={c.id}
                       >
                         <div className="course-title">
-                          <span className="category-icon">
-                            <Icon
-                              name={c.category === "IT" ? "code" : "calendar"}
-                            />
-                          </span>
                           <div>
                             <div className="card-meta">
                               {interests.items.some((p) => p.id === c.id) && (
-                                <span className="pin-label">⌖ 관심 강좌</span>
+                                <span className="pin-label">관심 강좌</span>
                               )}
-                              <span className="tag navy">수강신청</span>
                               <Tag status={c.status} />
                             </div>
                             <h2>{c.title}</h2>
                             <p className="muted">
                               {c.courseTime || "시간 확인 필요"} ·{" "}
-                              {c.targetGrades?.join("~")}학년
+                              {gradeLabel(c.targetGrades)}
                             </p>
                           </div>
                         </div>
@@ -376,7 +369,7 @@ export function Teacher() {
   return (
     <div className="admin-layout teacher-layout">
       <aside className="admin-sidebar">
-        <Logo kind="compact" />
+        <Logo compact />
         <h2>선생님 화면</h2>
         <p className="muted">{user.name}</p>
         <Link className="admin-selected" to="/teacher" aria-current="page">
@@ -422,7 +415,7 @@ export function Teacher() {
                       key={proposal.id}
                     >
                       <small>
-                        {proposal.targetGrades?.join("·")}학년 · {categories[proposal.category]}
+                        {gradeLabel(proposal.targetGrades)} · {categories[proposal.category]}
                       </small>
                       <strong>{proposal.title}</strong>
                       <span>{teacherStage(proposal, now)}</span>
@@ -457,8 +450,8 @@ function TeacherProposal({ proposal, now, onSaved }) {
         <span className={`tag ${proposal.status}`}>{stage}</span>
         <h2 className="review-title">{proposal.title}</h2>
         <p className="muted">
-          제안자 {proposal.proposerName} · {proposal.targetGrades?.join("·")}학년 ·
-          희망 정원 {proposal.capacity}명
+          제안자 {proposal.proposerName} · {gradeLabel(proposal.targetGrades)} ·
+          희망 정원 {proposal.capacity ?? 20}명
         </p>
         <h3>제안 사유</h3>
         <p className="preline">{proposal.description}</p>
@@ -553,7 +546,7 @@ function AcceptProposal({ proposal, onSaved }) {
   return (
     <section className="panel">
       <h2>제안 접수</h2>
-      <p>제안을 맡으면 {proposal.targetGrades?.join("·")}학년 학생의 일정 투표가 바로 시작됩니다.</p>
+      <p>제안을 맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작됩니다.</p>
       <Resource resource={slots}>
         {({ items }) => items.length ? (
           <form className="teacher-form" onSubmit={submit}>

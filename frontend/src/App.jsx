@@ -118,7 +118,7 @@ export default function App() {
         {!teacherPage && location.pathname !== "/login" && (
           <header className="site-header">
             <div className="header-inner">
-              <Logo kind={welcomePage ? "wordmark" : undefined} />
+              <Logo />
               {!authPage && user && !teacher && <StudentNav />}
               {!authPage && teacher && (
                 <nav aria-label="주 메뉴">
@@ -263,13 +263,13 @@ export default function App() {
               element={
                 <section className="empty">
                   <h1>페이지를 찾을 수 없습니다.</h1>
-                  <Link to="/">수업제안으로</Link>
+                  <Link to="/">수업 제안으로</Link>
                 </section>
               }
             />
           </Routes>
         </main>
-        <BandiGuide welcome={welcomePage} user={user} />
+        <BandiGuide user={user} />
         {!authPage && !teacherPage && user && (
           <>
             {!teacher && <StudentNav mobile />}

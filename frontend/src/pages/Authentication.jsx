@@ -2,7 +2,8 @@ import { useState, useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
 import { Auth, Logo, ErrorBox, Icon } from "../ui";
-import WelcomeBandi from "../WelcomeBandi";
+import WeekTimetable from "../WeekTimetable";
+import bandiLogin from "../assets/bandi-login.svg";
 
 const welcomeSteps = [
   ["제안", "듣고 싶은 수업을 올리고 관심을 모아요"],
@@ -19,15 +20,10 @@ const loginSteps = [
 function AfterSteps({ steps }) {
   return (
     <ol className="after-steps">
-      {steps.map(([title, description], index) => (
+      {steps.map(([title, description]) => (
         <li key={title}>
-          <span className="after-step-number" aria-hidden="true">
-            {index + 1}
-          </span>
-          <span className="after-step-copy">
-            <b>{title}</b>
-            <span>{description}</span>
-          </span>
+          <b>{title}</b>
+          <span>{description}</span>
         </li>
       ))}
     </ol>
@@ -52,44 +48,45 @@ export function Welcome() {
   }
 
   return (
-    <section className="welcome-layout">
-      <div className="welcome-copy">
-        <span className="welcome-status">
-          {demoMode
-            ? "2026학년도 2학기 · 제안 접수 중"
-            : "우리가 만드는 방과후"}
-        </span>
-        <h1>
-          <span>After</span>에<br />
-          오신 걸 환영해요
-        </h1>
-        <p>
-          듣고 싶은 수업이 없나요? 직접 제안하고, 친구들과 가능한 시간에
-          투표해 방과후 수업을 함께 열어요.
-        </p>
-        <AfterSteps steps={welcomeSteps} />
-        <div className="welcome-actions">
-          <Link className="button" to="/login">
-            시작하기
-          </Link>
-          {demoMode ? (
-            <button className="quiet" disabled={busy} onClick={browseDemo}>
-              {busy ? "불러오는 중…" : "지금 올라온 제안 보기"}
-            </button>
-          ) : (
-            <Link className="button quiet" to="/login">
-              지금 올라온 제안 보기
+    <section className="welcome-page">
+      <div className="welcome-hero">
+        <div className="welcome-copy">
+          <h1>
+            듣고 싶은 방과후,
+            <br />
+            <span className="marker">직접 제안</span>해서 열어요
+          </h1>
+          <p>
+            수업을 제안하고 친구들과 가능한 시간에 투표하세요. 시간이 정해지면
+            수강신청이 열려요.
+          </p>
+          <div className="welcome-actions">
+            <Link className="button" to="/login">
+              시작하기
             </Link>
-          )}
+            {demoMode ? (
+              <button className="quiet" disabled={busy} onClick={browseDemo}>
+                {busy ? "불러오는 중…" : "지금 올라온 제안 보기"}
+              </button>
+            ) : (
+              <Link className="button quiet" to="/login">
+                지금 올라온 제안 보기
+              </Link>
+            )}
+          </div>
           {demoMode && (
-            <button className="quiet" disabled={busy} onClick={() => switchDemo("TEACHER")}>
-              선생님 화면 체험
-            </button>
+            <p className="welcome-teacher">
+              선생님이신가요?
+              <button disabled={busy} onClick={() => switchDemo("TEACHER")}>
+                선생님 화면 체험
+              </button>
+            </p>
           )}
+          {error && <ErrorBox error={error} />}
         </div>
-        {error && <ErrorBox error={error} />}
+        <WeekTimetable />
       </div>
-      <WelcomeBandi />
+      <AfterSteps steps={welcomeSteps} />
     </section>
   );
 }
@@ -137,16 +134,16 @@ export function Login() {
   return (
     <div className="login-layout">
       <section className="login-story">
-        <Logo kind="login" />
+        <Logo />
         <div className="login-story-copy">
           <h1>
             듣고 싶은 수업,
             <br />
-            이제 직접 열어요.
+            이제 <span className="marker">직접</span> 열어요
           </h1>
           <AfterSteps steps={loginSteps} />
         </div>
-        <small>방과후학교</small>
+        <img src={bandiLogin} alt="" />
       </section>
       <section className="login-form">
         <div className="login-form-content">
@@ -202,7 +199,6 @@ export function Login() {
             >
               비밀번호 찾기
             </button>
-            <span aria-hidden="true" />
             <Link to="/signup">회원가입</Link>
           </div>
           {recovery && (
@@ -211,10 +207,11 @@ export function Login() {
             </p>
           )}
           {demoMode && (
-            <>
+            <div className="demo-choice">
+              <p>가입 없이 둘러보기</p>
               <button
                 type="button"
-                className="quiet block demo-login"
+                className="quiet"
                 disabled={busy}
                 onClick={startDemo}
               >
@@ -222,13 +219,13 @@ export function Login() {
               </button>
               <button
                 type="button"
-                className="quiet block demo-login"
+                className="quiet"
                 disabled={busy}
                 onClick={() => switchDemo("TEACHER")}
               >
                 선생님 화면 체험
               </button>
-            </>
+            </div>
           )}
         </div>
       </section>
