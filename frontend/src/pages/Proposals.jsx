@@ -1,6 +1,8 @@
 import { useState, useEffect, useContext, useRef } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { service, categories, statuses, demoMode } from "../lib/service";
+import { hasVoted, listingStatuses, proposalSorts, readListing, writeListing } from "../lib/listing";
+import CategoryArt from "../CategoryArt";
 import {
   Auth,
   Resource,
@@ -8,43 +10,57 @@ import {
   ErrorBox,
   Tag,
   Card,
+  Thumb,
+  Poster,
   Icon,
   Progress,
   date,
   gradeLabel,
 } from "../ui";
 
-const listingStatuses = ["SURVEYING", "VOTING"];
-const proposalSorts = [
-  ["latest", "최신순"],
-  ["deadline", "마감 임박순"],
-  ["interest", "관심 인원순"],
-];
+// 상세의 뒤로 링크가 돌아갈 목록 주소
+let lastListing = "/";
 
 export function Home() {
   const { user } = useContext(Auth);
   const summary = useResource(() =>
     Promise.all([service.myInterests(), service.myProposals()]),
   );
-  const [q, setQ] = useState(""),
-    [query, setQuery] = useState(""),
-    [category, setCategory] = useState(""),
-    [selectedStatuses, setStatuses] = useState([]),
-    [selectedGrades, setGrades] = useState([]),
-    [sort, setSort] = useState("latest");
+  const [params, setParams] = useSearchParams();
+  const [listing, setListing] = useState(() => readListing(params, categories));
+  const { q: query, category, statuses: selectedStatuses, grades: selectedGrades, sort } = listing;
+  const [q, setQ] = useState(query);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const writtenParams = useRef(params.toString());
   const [interests, proposals] = summary.data ?? [];
-  const filters = {
-    q: query,
-    category,
-    statuses: selectedStatuses,
-    grades: selectedGrades,
-    sort,
-  };
+  const extraCount = selectedStatuses.length + selectedGrades.length;
+
+  function change(next) {
+    const updated = { ...listing, ...next };
+    const updatedParams = writeListing(updated);
+    writtenParams.current = updatedParams.toString();
+    setListing(updated);
+    setParams(updatedParams, { replace: true });
+  }
+  function search(value) {
+    if (value !== query) change({ q: value });
+  }
 
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(q.trim()), 250);
+    const address = new URLSearchParams(window.location.search);
+    lastListing = address.size ? `/?${address}` : "/";
+    // 메뉴 이동처럼 바깥에서 주소가 바뀐 경우에만 화면을 주소에 맞춥니다.
+    if (address.toString() === writtenParams.current) return;
+    writtenParams.current = address.toString();
+    const next = readListing(address, categories);
+    setListing(next);
+    setQ(next.q);
+  }, [params]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => search(q.trim()), 250);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, listing]);
 
   function statusOption(key) {
     return (
@@ -52,7 +68,7 @@ export function Home() {
         <input
           type="checkbox"
           checked={selectedStatuses.includes(key)}
-          onChange={() => setStatuses((values) => toggleFilter(values, key))}
+          onChange={() => change({ statuses: toggleFilter(selectedStatuses, key) })}
         />
         {statuses[key]}
       </label>
@@ -86,7 +102,7 @@ export function Home() {
             className="search"
             onSubmit={(event) => {
               event.preventDefault();
-              setQuery(q.trim());
+              search(q.trim());
             }}
           >
             <Icon name="search" size={18} />
@@ -94,18 +110,23 @@ export function Home() {
               value={q}
               onChange={(event) => {
                 setQ(event.target.value);
-                if (!event.target.value) setQuery("");
+                if (!event.target.value) search("");
               }}
               aria-label="수업 검색"
               type="search"
               placeholder="수업명·내용 검색"
             />
           </form>
-          <fieldset className="filter-section">
-            <legend className="filter-label">상태</legend>
-            {listingStatuses.map(statusOption)}
-          </fieldset>
-          <fieldset className="filter-section">
+          <button
+            type="button"
+            className="quiet filter-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="filter-status filter-grade"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            필터{extraCount > 0 && ` ${extraCount}`}
+          </button>
+          <fieldset className="filter-section filter-category">
             <legend className="filter-label">분류</legend>
             <div className="chips">
               {[["", "전체"], ...Object.entries(categories)].map(
@@ -115,7 +136,7 @@ export function Home() {
                     type="button"
                     className={`chip ${category === key ? "active" : ""}`}
                     aria-pressed={category === key}
-                    onClick={() => setCategory(key)}
+                    onClick={() => change({ category: key })}
                   >
                     {label}
                   </button>
@@ -123,7 +144,11 @@ export function Home() {
               )}
             </div>
           </fieldset>
-          <fieldset className="filter-section">
+          <fieldset id="filter-status" className={`filter-section filter-extra ${filtersOpen ? "open" : ""}`}>
+            <legend className="filter-label">상태</legend>
+            {listingStatuses.map(statusOption)}
+          </fieldset>
+          <fieldset id="filter-grade" className={`filter-section filter-extra ${filtersOpen ? "open" : ""}`}>
             <legend className="filter-label">대상 학년</legend>
             {[1, 2, 3].map((year) => (
               <label key={year} className="filter-check">
@@ -131,7 +156,7 @@ export function Home() {
                   type="checkbox"
                   checked={selectedGrades.includes(year)}
                   onChange={() =>
-                    setGrades((values) => toggleFilter(values, year))
+                    change({ grades: toggleFilter(selectedGrades, year) })
                   }
                 />
                 {year}학년{year === user?.grade ? " (내 학년)" : ""}
@@ -147,9 +172,9 @@ export function Home() {
               selectedStatuses,
               selectedGrades,
             ])}
-            filters={filters}
+            filters={listing}
             interests={interests?.items ?? []}
-            setSort={setSort}
+            setSort={(value) => change({ sort: value })}
           />
         </section>
       </div>
@@ -374,11 +399,12 @@ export function Detail() {
         const recommendedTeacher = p.recommendedTeacher ?? (p.status === "DRAFT" ? p.instructorName : null);
         return (
           <section className="proposal-detail">
-            <Link className="back" to="/">
+            <Link className="back" to={lastListing}>
               ‹ 수업 제안
             </Link>
             <div className="detail-layout">
               <article className="panel detail-main">
+                <header className={`detail-banner cat-${p.category}`}>
                 <div className="detail-tags">
                   <Tag status={p.status} />
                   {ownProposal && <span className="tag proposal-owner-badge">내 제안</span>}
@@ -390,6 +416,8 @@ export function Detail() {
                 <p className="muted">
                   제안자 {p.proposerName}
                 </p>
+                  <CategoryArt category={p.category} title={p.title} />
+                </header>
                 <div className="facts">
                   {[
                     ["수업 대상", gradeLabel(p.targetGrades)],
@@ -464,9 +492,7 @@ export function Detail() {
                       )}
                       <div className="detail-vote-actions">
                         {canVote && (
-                          <Link className="button detail-vote-button" to={`/proposals/${id}/vote`}>
-                            일정 투표하기
-                          </Link>
+                          <VoteLink id={id} />
                         )}
                         <Link
                           className="text-link"
@@ -535,6 +561,23 @@ export function Detail() {
   );
 }
 const instructorTypeLabel = { INTERNAL: "교내 교사", EXTERNAL: "외부 강사", ANY: "무관" };
+
+function VoteLink({ id }) {
+  const vote = useResource(() => service.vote(id), [id]);
+  if (!vote.data && !vote.error) return null;
+  const voted = vote.data && hasVoted(vote.data);
+  return (
+    <>
+      {voted && <p className="saved-label">일정 투표에 응답했어요.</p>}
+      <Link
+        className={`button detail-vote-button ${voted ? "quiet" : ""}`}
+        to={`/proposals/${id}/vote`}
+      >
+        {voted ? "응답 수정하기" : "일정 투표하기"}
+      </Link>
+    </>
+  );
+}
 
 function SubmitProposal({ proposal, reload }) {
   const [busy, setBusy] = useState(false);
@@ -714,6 +757,7 @@ function ProposalForm({ proposal }) {
     navigate = useNavigate();
   const [error, setError] = useState(null),
     [busy, setBusy] = useState(false),
+    [title, setTitle] = useState(proposal?.title ?? ""),
     [category, setCategory] = useState(proposal?.category ?? "IT"),
     [grades, setGrades] = useState(proposal?.targetGrades ?? [1, 2]),
     [capacity, setCapacity] = useState(proposal?.capacity ?? 20),
@@ -793,7 +837,8 @@ function ProposalForm({ proposal }) {
                 minLength={2}
                 maxLength={30}
                 placeholder="예: 디스코드 봇 만들기 실습"
-                defaultValue={proposal?.title}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
                 onBlur={proposal ? undefined : check}
               />
             </label>
@@ -932,7 +977,7 @@ function ProposalForm({ proposal }) {
             </fieldset>
             <div className="form-row">
               <label className="field">
-                추천하는 선생님 · 선택
+                추천하는 선생님 (선택)
                 <input
                   name="instructorName"
                   defaultValue={proposal?.recommendedTeacher ?? proposal?.instructorName}
@@ -941,13 +986,20 @@ function ProposalForm({ proposal }) {
                 />
               </label>
               <label className="field">
-                참고 링크 · 선택
+                참고 링크 (선택)
                 <input name="referenceUrl" type="url" defaultValue={proposal?.referenceUrl} placeholder="https://" />
               </label>
             </div>
           </section>
         </div>
         <aside>
+          <section className="poster-preview" aria-label="포스터 미리보기">
+            <Poster
+              p={{ title: title.trim(), category, targetGrades: grades }}
+              placeholder="수업명을 입력하면 여기에 나와요"
+            />
+            <p>목록에 이 포스터로 올라가요. 그림은 분류에 맞춰 바뀌어요.</p>
+          </section>
           <section className="panel">
             <button
               className="proposal-editor-submit"
@@ -974,7 +1026,37 @@ async function loadVotableProposals() {
     items.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
-  return { items };
+  const voted = await Promise.all(
+    items.map(({ id }) => service.vote(id).then(hasVoted)),
+  );
+  return {
+    pending: items.filter((_, index) => !voted[index]),
+    answered: items.filter((_, index) => voted[index]),
+  };
+}
+
+function VoteRow({ proposal, voted = false }) {
+  return (
+    <div className="activity-row">
+      <Thumb p={proposal} />
+      <div>
+        {voted ? (
+          <span className="tag vote-done">응답 완료</span>
+        ) : (
+          <Tag status={proposal.status} />
+        )}
+        <h3>{proposal.title}</h3>
+        {proposal.voteDeadline && (
+          <small>
+            {voted ? `${date(proposal.voteDeadline)}까지 수정 가능` : `마감 ${date(proposal.voteDeadline)}`}
+          </small>
+        )}
+      </div>
+      <Link className={`button ${voted ? "quiet" : ""}`} to={`/proposals/${proposal.id}/vote`}>
+        {voted ? "응답 수정" : "투표하기"}
+      </Link>
+    </div>
+  );
 }
 
 export function My() {
@@ -998,34 +1080,34 @@ export function My() {
       </div>
       <div className="activity-layout">
         <div className="activity-main">
-          <section className="panel activity-todo" aria-label="해야 할 일">
-            <h2>일정 투표할 수업</h2>
-            <Resource resource={votes}>
-              {({ items }) =>
-                items.length ? (
-                  items.map((proposal) => (
-                    <div className="activity-row" key={proposal.id}>
-                      <div>
-                        <Tag status={proposal.status} />
-                        <h3>{proposal.title}</h3>
-                        {proposal.voteDeadline && (
-                          <small>마감 {date(proposal.voteDeadline)}</small>
-                        )}
-                      </div>
-                      <Link
-                        className="button"
-                        to={`/proposals/${proposal.id}/vote`}
-                      >
-                        투표하기
-                      </Link>
-                    </div>
-                  ))
-                ) : (
-                  <p className="empty">진행 중인 일정 투표가 없습니다.</p>
-                )
-              }
-            </Resource>
-          </section>
+          <Resource resource={votes}>
+            {({ pending, answered }) => (
+              <>
+                <section className="panel activity-todo" aria-label="해야 할 일">
+                  <h2>일정 투표할 수업</h2>
+                  {pending.length ? (
+                    pending.map((proposal) => <VoteRow key={proposal.id} proposal={proposal} />)
+                  ) : (
+                    <p className="empty">
+                      {answered.length
+                        ? "진행 중인 투표에 모두 응답했어요."
+                        : "진행 중인 일정 투표가 없습니다."}
+                    </p>
+                  )}
+                </section>
+                {answered.length > 0 && (
+                  <section className="panel activity-group">
+                    <h2>
+                      응답한 투표 <small>{answered.length}건</small>
+                    </h2>
+                    {answered.map((proposal) => (
+                      <VoteRow key={proposal.id} proposal={proposal} voted />
+                    ))}
+                  </section>
+                )}
+              </>
+            )}
+          </Resource>
           <Resource resource={r}>
             {([interests, proposals]) => (
               <>
@@ -1044,6 +1126,7 @@ export function My() {
                           to={`/proposals/${p.id}`}
                           key={p.id}
                         >
+                          <Thumb p={p} />
                           <div>
                             <h3>{p.title}</h3>
                             <small>
@@ -1065,7 +1148,7 @@ export function My() {
         </div>
         <aside className="activity-aside">
           <section className="panel">
-            <h2>수강신청 · 신청한 강좌</h2>
+            <h2>신청한 수업</h2>
             <Resource resource={enrollment}>
               {({ items }) =>
                 items.length ? (

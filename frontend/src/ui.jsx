@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext } from "react";
 import { Link } from "react-router-dom";
 import { statuses, categories } from "./lib/service";
+import CategoryArt from "./CategoryArt";
 export const Auth = createContext(null);
 export function Icon({ name, size = 18, ...props }) {
   const paths = {
@@ -101,14 +102,13 @@ export function gradeLabel(grades = []) {
     sorted.length > 2 && sorted.at(-1) - sorted[0] === sorted.length - 1;
   return `${consecutive ? `${sorted[0]}~${sorted.at(-1)}` : sorted.join("·")}학년`;
 }
-export function date(v) {
+export function date(v, dayOnly = false) {
   return v
     ? new Date(v).toLocaleString("ko-KR", {
         timeZone: "Asia/Seoul",
-        month: "numeric",
+        month: "long",
         day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
+        ...(!dayOnly && { hour: "numeric", minute: "2-digit" }),
       })
     : "미정";
 }
@@ -163,9 +163,28 @@ export function Progress({ value, max = 20 }) {
     <div className="progress">
       <span
         style={{
-          width: `${Math.max(0, Math.min(100, (value / (max || 1)) * 100))}%`,
+          transform: `scaleX(${Math.max(0, Math.min(1, value / (max || 1)))})`,
         }}
       />
+    </div>
+  );
+}
+export function Thumb({ p }) {
+  return (
+    <span className={`thumb cat-${p.category}`}>
+      <CategoryArt category={p.category} title={p.title} />
+    </span>
+  );
+}
+export function Poster({ p, placeholder }) {
+  return (
+    <div className={`poster cat-${p.category}`}>
+      <p className="poster-meta">
+        {categories[p.category]}
+        {p.targetGrades?.length > 0 && ` · ${gradeLabel(p.targetGrades)}`}
+      </p>
+      <h3 className={p.title ? undefined : "poster-placeholder"}>{p.title || placeholder}</h3>
+      <CategoryArt key={p.category} category={p.category} title={p.title} />
     </div>
   );
 }
@@ -175,26 +194,25 @@ export function Card({ p, interested = false, ownProposal = false }) {
   const showInterestGoal = !p.awaitingTeacher && !teacherVote;
   return (
     <Link className="proposal-card" to={`/proposals/${p.id}`}>
-      <div className="card-copy">
-        <h3>{p.title}</h3>
+      <Poster p={p} />
+      <div className="card-body">
         <p className="card-meta">
-          {categories[p.category]} · {gradeLabel(p.targetGrades)} · {p.proposerName} 제안
-          {ownProposal ? <em> · 내 제안</em> : interested && <em> · 관심 표시함</em>}
+          <Tag status={p.status} />
+          {ownProposal ? <em>내 제안</em> : interested && <em>관심 표시함</em>}
         </p>
-      </div>
-      <div className="card-meter">
-        <span>
-          관심 <b>{p.interestCount}</b>
-          {showInterestGoal ? ` / ${p.threshold}명` : "명"}
-        </span>
         <Progress
           value={p.interestCount}
           max={showInterestGoal ? p.threshold : p.capacity}
         />
-      </div>
-      <div className="card-state">
-        <Tag status={p.status} />
-        {deadline && <small>{date(deadline)} 마감</small>}
+        <p className="card-meter">
+          <span>
+            관심 <b>{p.interestCount}</b>
+            {showInterestGoal ? ` / ${p.threshold}명` : "명"}
+          </span>
+          </p>
+        <small>
+          {p.proposerName} 제안{deadline && ` · ${date(deadline, true)} 마감`}
+        </small>
       </div>
     </Link>
   );

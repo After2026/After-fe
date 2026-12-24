@@ -90,7 +90,6 @@ export function Notifications() {
     <section className="notifications-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">관심 수업 소식</p>
           <h1>알림함</h1>
         </div>
         <button className="quiet" onClick={() => read()} disabled={busy}>
@@ -99,8 +98,7 @@ export function Notifications() {
       </div>
       {demoMode && (
         <p className="info">
-          체험 모드에서는 저장된 관심 수업이 개설 상태가 되면 알림을 만듭니다.
-          실제 서버 개설 알림과 앱 종료 후 푸시는 연결되지 않았습니다.
+          체험 모드에서는 이 브라우저에서 관심 표시한 수업의 알림만 보여요.
         </p>
       )}
       <div className="notifications-layout">
@@ -179,7 +177,7 @@ export function Notifications() {
         </section>
         <aside className="notification-aside">
           <section className="panel">
-            <h2>기다리는 강좌</h2>
+            <h2>기다리는 수업</h2>
             <Resource resource={interests}>
               {({ items }) => {
                 const waiting = items.filter(({ status }) =>
@@ -194,7 +192,7 @@ export function Notifications() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted">아직 기다리는 강좌가 없습니다.</p>
+                  <p className="muted">아직 기다리는 수업가 없습니다.</p>
                 );
               }}
             </Resource>

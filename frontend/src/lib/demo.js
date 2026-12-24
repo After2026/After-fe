@@ -30,6 +30,23 @@ const sampleCourseDetails = {
 };
 const backendCourseDescription =
   "서버와 데이터베이스의 기초를 배우고, 간단한 웹 API를 직접 만들어 봐요.";
+// 제목과 어긋나 있던 예시 수업의 분류와 설명
+const sampleCorrections = {
+  2: {
+    category: "CAREER",
+    description:
+      "현직 개발자에게 내 포트폴리오를 보여 주고, 고칠 점과 준비 방법을 직접 들어요.",
+  },
+  3: {
+    category: "ARTS_PE",
+    description:
+      "파트를 나눠 반주 없이 노래해요. 발성부터 배우고 마지막 시간에 함께 발표해요.",
+  },
+};
+const outdatedSampleDescriptions = [
+  "기본기 훈련과 팀 경기를 통해 농구를 즐겨요. 초보자도 환영합니다.",
+  "좋아하는 영화 장면으로 실생활 영어 표현을 배우고 대화해요.",
+];
 export const availability = {
   AVAILABLE: "가능",
   ADJUSTABLE: "조정 가능",
@@ -56,9 +73,7 @@ export function seed() {
       {
         id: 2,
         title: "현직 개발자와 포트폴리오 리뷰",
-        category: "ARTS_PE",
-        description:
-          "기본기 훈련과 팀 경기를 통해 농구를 즐겨요. 초보자도 환영합니다.",
+        ...sampleCorrections[2],
         targetGrades: [1, 2, 3],
         status: "VOTING",
         interestCount: 32,
@@ -74,9 +89,7 @@ export function seed() {
       {
         id: 3,
         title: "아카펠라 발성 앙상블",
-        category: "SUBJECT",
-        description:
-          "좋아하는 영화 장면으로 실생활 영어 표현을 배우고 대화해요.",
+        ...sampleCorrections[3],
         targetGrades: [1, 2],
         status: "SURVEYING",
         interestCount: 12,
@@ -88,7 +101,7 @@ export function seed() {
       {
         id: 4,
         title: "백엔드 입문 과정",
-        category: "CAREER",
+        category: "IT",
         description: backendCourseDescription,
         ...sampleCourseDetails[4],
         targetGrades: [1, 2, 3],
@@ -177,6 +190,12 @@ export function createDemo(
         const submittedSample = proposal.id === 8 && proposal.proposerName === "이하은";
         if (!s.interestCountsExcludeProposer && (isStudentProposal(proposal) || submittedSample)) {
           proposal.interestCount = Math.max(0, (proposal.interestCount ?? 0) - 1);
+        }
+        if (outdatedSampleDescriptions.includes(proposal.description)) {
+          Object.assign(proposal, sampleCorrections[proposal.id]);
+        }
+        if (proposal.id === 4 && proposal.title === "백엔드 입문 과정") {
+          proposal.category = "IT";
         }
         const details = sampleCourseDetails[proposal.id];
         if (!details) continue;

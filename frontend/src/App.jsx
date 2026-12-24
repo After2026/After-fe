@@ -1,6 +1,5 @@
 import { useState, useEffect, useContext } from "react";
 import { Link, Routes, Route, useLocation, useNavigate, Navigate } from "react-router-dom";
-import BandiGuide from "./BandiGuide";
 import { service, demoMode } from "./lib/service";
 import { Auth, ErrorBox, Logo, Icon } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
@@ -262,14 +261,13 @@ export default function App() {
               path="*"
               element={
                 <section className="empty">
-                  <h1>페이지를 찾을 수 없습니다.</h1>
-                  <Link to="/">수업 제안으로</Link>
+                  <h1>페이지를 찾을 수 없어요</h1>
+                  <Link className="button" to="/">수업 제안으로</Link>
                 </section>
               }
             />
           </Routes>
         </main>
-        <BandiGuide user={user} />
         {!authPage && !teacherPage && user && (
           <>
             {!teacher && <StudentNav mobile />}
