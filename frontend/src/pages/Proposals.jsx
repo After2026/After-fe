@@ -287,7 +287,8 @@ function ProposalList({ filters, filtered, interests, setSort, clear }) {
   }
 
   return (
-    <section aria-label="제안 목록">
+    <section aria-labelledby="proposal-list">
+      <h2 id="proposal-list" className="visually-hidden">제안 목록</h2>
       <div className="list-toolbar">
         <p role="status">
           {r.data && <>제안 <b>{loaded.length}</b>건{nextCursor && " 이상"}</>}
