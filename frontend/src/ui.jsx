@@ -1,100 +1,122 @@
-import { useState, useEffect, createContext } from "react";
-import { Link } from "react-router-dom";
-import { statuses, categories } from "./lib/service";
-import CategoryArt from "./CategoryArt";
+import { useState, useEffect, useRef, useId, createContext } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { statuses, categories, enrollmentWindow } from "./lib/service";
+import { pathOf, trail } from "./lib/trail";
+import { posterArt } from "./lib/poster";
+import { isTeacherVote } from "./lib/proposal";
+import { isEnrollmentOpen, slotLabel } from "./lib/enrollmentSchedule";
+import PosterArt from "./PosterArt";
+
 export const Auth = createContext(null);
-export function Icon({ name, size = 18, ...props }) {
-  const paths = {
-    heart: (
-      <path
-        fill="currentColor"
-        stroke="none"
-        d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3.3 5 6.8 5c2.1 0 3.6 1.1 5.2 3 1.6-1.9 3.1-3 5.2-3 3.5 0 5.6 3.6 4.3 6.8C19.5 16.4 12 21 12 21Z"
-      />
-    ),
-    plus: <path d="M12 5v14M5 12h14" />,
-    bulb: (
-      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3ZM9.5 18.5h5M10.5 21h3" />
-    ),
-    eye: (
-      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6Z" />
-    ),
-    home: (
-      <>
-        <path d="M4 8h16v12H4zM8 8V4h8v4M9 12h6M9 16h6" />
-      </>
-    ),
-    calendar: (
-      <>
-        <rect x="4" y="5" width="16" height="16" rx="3" />
-        <path d="M8 3v5m8-5v5M4 11h16M8 15h3" />
-      </>
-    ),
-    check: (
-      <>
-        <rect x="5" y="3" width="14" height="18" rx="2" />
-        <path d="m8 12 3 3 5-6" />
-      </>
-    ),
-    user: (
-      <>
-        <circle cx="12" cy="7" r="4" />
-        <path d="M4 21v-3a8 8 0 0 1 16 0v3" />
-      </>
-    ),
-    bell: (
-      <>
-        <path d="M5 16h14l-2-3V9a5 5 0 0 0-10 0v4zM10 20h4" />
-      </>
-    ),
-    search: (
-      <>
-        <circle cx="10" cy="10" r="6" />
-        <path d="m15 15 5 5" />
-      </>
-    ),
-    code: <path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-10-2 16" />,
-    globe: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <ellipse cx="12" cy="12" rx="4" ry="9" />
-        <path d="M3 12h18" />
-      </>
-    ),
-    book: (
-      <>
-        <rect x="4" y="4" width="16" height="17" rx="2" />
-        <path d="M4 16h16M8 8h8" />
-      </>
-    ),
-  };
+
+const icons = {
+  back: <path d="m14.5 5-7 7 7 7" />,
+  bell: <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21.5h4" />,
+  calendar: <path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5ZM8 3v4m8-4v4M4 10.5h16M12 10.5V20" />,
+  check: <path d="M9 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H15M9 3h6v3.5H9zM8.5 13.5 11 16l4.5-5" />,
+  done: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  eye: <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6Z" />,
+  eyeOff: <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6ZM4.5 19.5l15-15" />,
+  minus: <path d="M5 12h14" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  poster: <path d="M5.5 3.5h8A1.5 1.5 0 0 1 15 5v11a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16V5a1.5 1.5 0 0 1 1.5-1.5ZM7 7h5M18.5 7A1.5 1.5 0 0 1 20 8.5V19a1.5 1.5 0 0 1-1.5 1.5H9.5" />,
+  search: <path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 1 0 0-12ZM15 15l5 5" />,
+  user: <path d="M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8ZM4.5 20.5c.6-3.8 3.6-6 7.5-6s6.9 2.2 7.5 6" />,
+};
+
+export function Icon({ name, size = 18 }) {
   return (
     <svg
+      className="icon"
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      {...props}
     >
-      {paths[name] || paths.book}
+      {icons[name]}
     </svg>
   );
 }
-export function Logo({ compact = false }) {
+
+// 일정 투표에 쓰는 ○ △ × 표
+const marks = {
+  AVAILABLE: <circle cx="12" cy="12" r="8" />,
+  ADJUSTABLE: <path d="m12 4 9 15.5H3z" />,
+  UNAVAILABLE: <path d="m5 5 14 14M19 5 5 19" />,
+};
+export function Mark({ value, size = 32 }) {
+  return (
+    <svg
+      className="mark"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {marks[value]}
+    </svg>
+  );
+}
+
+export function Logo() {
   return (
     <Link className="brand" to="/">
-      <span className="brand-text">
-        <strong>After</strong>
-        {!compact && <span>우리가 만드는 방과후</span>}
-      </span>
+      <strong>After</strong>
+      <span>우리가 만드는 방과후</span>
     </Link>
   );
 }
+
+// 상세로 들어가는 화면들. 돌아가기 링크와 메뉴 강조에 씁니다.
+export const places = {
+  "/": "수업 제안",
+  "/courses": "개설 확정 수업",
+  "/enrollments": "수강신청",
+  "/my": "내 활동",
+  "/notifications": "알림함",
+  "/teacher": "제안 접수 · 일정 확정",
+};
+
+// 바로 앞에서 보던 화면으로 돌아갑니다. 주소로 바로 들어왔을 때만 to로 갑니다.
+export function BackToPrevious({ to, children }) {
+  const [previous] = trail.before(useLocation().key);
+  const place = places[pathOf(previous)];
+  return place ? <Back to={previous}>{place}</Back> : <Back to={to}>{children}</Back>;
+}
+
+export function Back({ to, children }) {
+  const navigate = useNavigate();
+  function goBack(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // 바로 앞에서 보던 화면이면 정말로 뒤로 갑니다. 그래야 보던 자리가 그대로 남습니다.
+    if (!trail.cameFrom(to)) return;
+    event.preventDefault();
+    navigate(-1);
+  }
+  return (
+    <Link className="back" to={to} onClick={goBack}>
+      <Icon name="back" size={16} />
+      {children}
+    </Link>
+  );
+}
+
+export function useTitle(title) {
+  useEffect(() => {
+    document.title = title ? `${title} · After` : "After · 우리가 만드는 방과후";
+  }, [title]);
+}
+
 // [1, 2, 3] → "1~3학년", [1, 3] → "1·3학년"
 export function gradeLabel(grades = []) {
   const sorted = [...grades].sort((a, b) => a - b);
@@ -102,6 +124,7 @@ export function gradeLabel(grades = []) {
     sorted.length > 2 && sorted.at(-1) - sorted[0] === sorted.length - 1;
   return `${consecutive ? `${sorted[0]}~${sorted.at(-1)}` : sorted.join("·")}학년`;
 }
+
 export function date(v, dayOnly = false) {
   return v
     ? new Date(v).toLocaleString("ko-KR", {
@@ -112,52 +135,166 @@ export function date(v, dayOnly = false) {
       })
     : "미정";
 }
+
 export function useResource(loader, deps = []) {
-  const [state, set] = useState({ loading: true, data: null, error: null }),
-    [rev, refresh] = useState(0);
+  const [state, set] = useState({ loading: true, data: null, error: null });
+  const [revision, setRevision] = useState(0);
+  const loadedRevision = useRef(0);
   useEffect(() => {
     let active = true;
-    set({ loading: true, data: null, error: null });
+    // reload()로 다시 받을 때는 보던 내용을 그대로 두고, 대상이 바뀌었을 때만 비웁니다.
+    const refreshing = loadedRevision.current !== revision;
+    loadedRevision.current = revision;
+    set((previous) =>
+      refreshing && previous.data != null
+        ? previous
+        : { loading: true, data: null, error: null },
+    );
     Promise.resolve()
       .then(loader)
       .then((data) => {
         if (active) set({ loading: false, data, error: null });
       })
       .catch((error) => {
-        if (active) set({ loading: false, data: null, error });
+        if (active) set((previous) => ({ loading: false, data: previous.data, error }));
       });
     return () => {
       active = false;
     };
-  }, [...deps, rev]);
-  return { ...state, reload: () => refresh((v) => v + 1) };
+  }, [...deps, revision]);
+  return { ...state, reload: () => setRevision((value) => value + 1) };
 }
+
 export function ErrorBox({ error, retry }) {
   return (
     <div className="error" role="alert">
       {error?.message || error}
       {retry && (
-        <button className="quiet" onClick={retry}>
+        <button type="button" className="quiet" onClick={retry}>
           다시 시도
         </button>
       )}
     </div>
   );
 }
-export function Resource({ resource: r, children }) {
-  return r.loading ? (
-    <p role="status" className="empty">
-      불러오는 중…
-    </p>
-  ) : r.error ? (
-    <ErrorBox error={r.error} retry={r.reload} />
-  ) : (
-    children(r.data)
+
+// 보여 줄 내용이 없을 때 쓰는 안내. 빈 포스터 한 장과 다음에 할 일을 둡니다.
+export function Notice({ title, as: Heading = "h1", art = "lens", category = "ETC", actions, children }) {
+  return (
+    <section className="notice">
+      <div className={`poster cat-${category}`} aria-hidden="true">
+        <PosterArt name={art} />
+      </div>
+      <div>
+        <Heading>{title}</Heading>
+        {children && <p>{children}</p>}
+        {actions && <div className="notice-actions">{actions}</div>}
+      </div>
+    </section>
   );
 }
-export function Tag({ status }) {
-  return <span className={`tag ${status}`}>{statuses[status] || status}</span>;
+
+export function NotFound({ title = "수업을 찾을 수 없어요" }) {
+  useTitle(title);
+  return (
+    <Notice
+      title={title}
+      actions={<Link className="button" to="/">처음 화면으로</Link>}
+    >
+      주소가 바뀌었거나 삭제된 것 같아요.
+    </Notice>
+  );
 }
+
+export function Resource({ resource: r, children }) {
+  if (r.data != null) {
+    return (
+      <>
+        {r.error && <ErrorBox error={r.error} retry={r.reload} />}
+        {children(r.data)}
+      </>
+    );
+  }
+  if (r.loading) return <p role="status" className="loading">불러오는 중…</p>;
+  if (r.error?.status === 404) return <NotFound />;
+  return <ErrorBox error={r.error} retry={r.reload} />;
+}
+
+export function Dialog({ open, onClose, title, children }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (open && !ref.current.open) ref.current.showModal();
+    if (!open && ref.current.open) ref.current.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(event) => {
+        // 안쪽 div 밖, 곧 어두운 배경을 눌렀을 때 닫습니다.
+        if (event.target === ref.current) onClose();
+      }}
+    >
+      <div>
+        <h2 id={titleId}>{title}</h2>
+        {open && children}
+      </div>
+    </dialog>
+  );
+}
+
+// 되돌릴 수 없는 일을 하기 전에 한 번 더 묻는 버튼
+export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onConfirm }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+      setOpen(false);
+    } catch (error) {
+      setError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="danger" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={title}>
+        <p>{text}</p>
+        {error && <ErrorBox error={error} />}
+        <div className="form-actions">
+          <button type="button" className="quiet" onClick={() => setOpen(false)}>
+            취소
+          </button>
+          <button type="button" className="danger solid" disabled={busy} onClick={confirm}>
+            {busy ? busyLabel : confirmLabel}
+          </button>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+export function Tag({ p }) {
+  // 신청일이 아닌데 "수강신청 중"이라고 하지 않습니다.
+  const status =
+    p.status === "ENROLLING" && !isEnrollmentOpen(enrollmentWindow) ? "CONFIRMED" : p.status;
+  const label =
+    status === "REVIEWING" && isTeacherVote(p) ? "시간 확정 대기" : (statuses[status] ?? status);
+  return <span className={`tag ${status}`}>{label}</span>;
+}
+
 export function Progress({ value, max = 20 }) {
   return (
     <div className="progress">
@@ -169,51 +306,105 @@ export function Progress({ value, max = 20 }) {
     </div>
   );
 }
+
 export function Thumb({ p }) {
   return (
     <span className={`thumb cat-${p.category}`}>
-      <CategoryArt category={p.category} title={p.title} />
+      <PosterArt category={p.category} title={p.title} />
     </span>
   );
 }
-export function Poster({ p, placeholder }) {
+
+export function posterMeta({ category, targetGrades }) {
+  return [categories[category], targetGrades?.length > 0 && gradeLabel(targetGrades)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function Poster({ p, placeholder, art = posterArt(p.category, p.title) }) {
   return (
     <div className={`poster cat-${p.category}`}>
-      <p className="poster-meta">
-        {categories[p.category]}
-        {p.targetGrades?.length > 0 && ` · ${gradeLabel(p.targetGrades)}`}
-      </p>
-      <h3 className={p.title ? undefined : "poster-placeholder"}>{p.title || placeholder}</h3>
-      <CategoryArt key={p.category} category={p.category} title={p.title} />
+      <p className="poster-meta">{posterMeta(p)}</p>
+      <h3 className={!p.title ? "poster-placeholder" : p.title.length > 18 ? "long" : undefined}>
+        {p.title || placeholder}
+      </h3>
+      <PosterArt key={`${p.category}-${art}`} name={art} />
     </div>
   );
 }
+
+// 투표와 결과 화면 위쪽에 두는 수업 이름표
+export function CourseHeading({ p, children }) {
+  return (
+    <header className="page-heading course-heading">
+      <Thumb p={p} />
+      <div>
+        <h1>{p.title}</h1>
+        <p className="subtitle">{children}</p>
+      </div>
+    </header>
+  );
+}
+
 export function Card({ p, interested = false, ownProposal = false }) {
   const deadline = p.status === "VOTING" ? p.voteDeadline : p.surveyDeadline;
-  const teacherVote = p.status === "VOTING" && p.requiresInterest === false;
-  const showInterestGoal = !p.awaitingTeacher && !teacherVote;
+  const showGoal = p.threshold > 0 && !p.awaitingTeacher && !isTeacherVote(p);
   return (
     <Link className="proposal-card" to={`/proposals/${p.id}`}>
       <Poster p={p} />
       <div className="card-body">
         <p className="card-meta">
-          <Tag status={p.status} />
+          <Tag p={p} />
           {ownProposal ? <em>내 제안</em> : interested && <em>관심 표시함</em>}
         </p>
-        <Progress
-          value={p.interestCount}
-          max={showInterestGoal ? p.threshold : p.capacity}
-        />
+        <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
         <p className="card-meter">
-          <span>
-            관심 <b>{p.interestCount}</b>
-            {showInterestGoal ? ` / ${p.threshold}명` : "명"}
-          </span>
-          </p>
+          관심 <b>{p.interestCount}</b>
+          {showGoal ? ` / ${p.threshold}명` : "명"}
+        </p>
         <small>
           {p.proposerName} 제안{deadline && ` · ${date(deadline, true)} 마감`}
         </small>
       </div>
     </Link>
   );
+}
+
+// 후보 시간 하나의 응답을 막대와 숫자로 보여 줍니다.
+export function SlotResult({ slot, total, most = false }) {
+  const counts = [
+    ["AVAILABLE", "가능", slot.availableCount],
+    ["ADJUSTABLE", "조정 가능", slot.adjustableCount],
+    ["UNAVAILABLE", "불가능", slot.unavailableCount],
+  ];
+  return (
+    <div className="slot-result">
+      <p className="slot-result-heading">
+        <b>{slotLabel(slot)}</b>
+        {most && <em>가장 많이 가능해요</em>}
+      </p>
+      {total > 0 && (
+        <div className="stacked-bar" aria-hidden="true">
+          {counts.map(([value, , count]) =>
+            count > 0 ? <span className={value} style={{ flexGrow: count / total }} key={value} /> : null,
+          )}
+        </div>
+      )}
+      <ul>
+        {counts.map(([value, label, count]) => (
+          <li key={value}>
+            <Mark value={value} size={14} />
+            {label} <b>{count}명</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// 가능하다고 답한 사람이 가장 많은 후보. 동률이거나 아무도 없으면 고르지 않습니다.
+export function mostAvailable(slots) {
+  const sorted = [...slots].sort((a, b) => b.availableCount - a.availableCount);
+  if (!sorted[0]?.availableCount) return null;
+  return sorted[0].availableCount === sorted[1]?.availableCount ? null : sorted[0].id;
 }

@@ -84,7 +84,7 @@ type Response = { slotId: number; availability: 'AVAILABLE' | 'ADJUSTABLE' | 'UN
 - 제안 작성은 디자인에 맞춰 `activityPlan,capacity,instructorName,referenceUrl` 필드를 추가했습니다.
 - 회원가입에 `grade,classNumber,email,termsAgreed,privacyAgreed,notificationConsent`를 추가했습니다. 실제 서버의 정책 및 스키마 확정 필요.
 
-체험 수강신청은 지정한 날짜의 한국 시간 하루 동안 개설 확정 수업을 신청할 수 있고 중복·최대 2개 제한을 확인합니다. 실제 API도 같은 학교 일정을 설정하고 서버 시계로 `POST /enrollments`와 `DELETE /enrollments/{enrollmentId}`의 신청 가능 시간을 검증해야 합니다. 실제 정원·우선권·시간 충돌·동시 신청도 서버에서 검증해야 합니다. 관리자 체험은 명시적으로 표시하며 실제 API 모드에서는 역할을 확인합니다.
+체험 수강신청은 지정한 날짜의 한국 시간 하루 동안 개설 확정 수업을 신청할 수 있고 중복·최대 2개·같은 시간·대상 학년 제한을 확인합니다. 실제 API도 같은 학교 일정을 설정하고 서버 시계로 `POST /enrollments`와 `DELETE /enrollments/{enrollmentId}`의 신청 가능 시간을 검증해야 합니다. 실제 정원·우선권·시간 충돌·동시 신청도 서버에서 검증해야 합니다. 관리자 체험은 명시적으로 표시하며 실제 API 모드에서는 역할을 확인합니다.
 
 
 ## 개설 알림 연결

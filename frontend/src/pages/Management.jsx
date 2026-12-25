@@ -1,89 +1,98 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useState, useContext, useEffect, useRef } from "react";
-import { service, demoMode, categories, enrollmentWindow } from "../lib/service";
-import CategoryArt from "../CategoryArt";
-import { clockTime, groupByDay, isEnrollmentOpen } from "../lib/enrollmentSchedule";
+import { service, demoMode, enrollmentWindow } from "../lib/service";
+import PosterArt from "../PosterArt";
+import { clockTime, groupByDay, isEnrollmentOpen, slotLabel, timeLabel } from "../lib/enrollmentSchedule";
+import { isConfirmedCourse, isPending } from "../lib/proposal";
 import {
+  Back,
+  Icon,
   Resource,
   useResource,
+  useTitle,
+  ConfirmButton,
   ErrorBox,
-  Logo,
   Auth,
+  Notice,
+  SlotResult,
   Tag,
   Thumb,
   Poster,
   date,
   gradeLabel,
+  mostAvailable,
+  posterMeta,
 } from "../ui";
 
 export function ConfirmedCourses() {
+  useTitle("개설 확정 수업");
   const { user } = useContext(Auth);
-  const teacher = user?.role === "TEACHER";
+  const teacher = user.role === "TEACHER";
   const courses = useResource(async () => {
     if (!teacher) return service.courses();
     const proposals = await loadTeacherQueue();
-    return {
-      items: proposals.filter(isConfirmedCourse),
-    };
+    return { items: proposals.filter(isConfirmedCourse) };
   }, [teacher]);
-  const now = useEnrollmentClock();
-  const status = isEnrollmentOpen(enrollmentWindow, now) ? "ENROLLING" : "CONFIRMED";
+  const enrollmentOpen = isEnrollmentOpen(enrollmentWindow, useEnrollmentClock());
   return (
-    <section className="enrollments-page course-catalog">
-      <div className="page-heading course-catalog-heading">
+    <section>
+      <div className="page-heading">
         <div>
-          <h1>개설 확정 수업</h1>
+          <h1>개설 확정 수업{courses.data && <span className="count">{courses.data.items.length}</span>}</h1>
           <p className="subtitle">
-            {teacher ? "내가 담당하는 방과후 수업을 모아 볼 수 있어요." : "방과후 수업의 내용과 운영 시간을 확인하세요."}
+            {teacher ? "내가 담당하는 방과후 수업이에요." : "방과후 수업의 내용과 운영 시간을 확인하세요."}
           </p>
         </div>
-        {teacher ? (
-          <Link className="button quiet" to="/teacher">선생님 화면으로</Link>
-        ) : (
-          <Link className={`button${status === "ENROLLING" ? "" : " quiet"}`} to="/enrollments">
-            {status === "ENROLLING" ? "수강신청하기" : "수강신청 안내"}
+        {!teacher && (
+          <Link className={`button ${enrollmentOpen ? "" : "quiet"}`} to="/enrollments">
+            {enrollmentOpen ? "수강신청하기" : "수강신청 안내 보기"}
           </Link>
         )}
       </div>
       <Resource resource={courses}>
-        {({ items }) => (
-          <div className="course-catalog-body">
-            <div className="course-catalog-summary">
-              <p>전체 <b>{items.length}</b>개</p>
-              <Tag status={status} />
-            </div>
-            {items.length ? (
-              <ul className="course-catalog-list" role="list" aria-label="개설 확정 수업 목록">
-                {items.map((course) => (
-                  <li className="course-catalog-row" key={course.id}>
-                    <div className={`course-thumb cat-${course.category}`}>
-                      <CategoryArt category={course.category} title={course.title} />
+        {({ items }) => items.length ? (
+          <ul className="course-list">
+            {items.map((course) => (
+              <li key={course.id}>
+                <Link className="course-row" to={`/proposals/${course.id}`}>
+                  <div className={`course-thumb cat-${course.category}`}>
+                    <PosterArt category={course.category} title={course.title} />
+                  </div>
+                  <div className="course-description">
+                    <small>{posterMeta(course)}</small>
+                    <h2>{course.title}</h2>
+                    {course.description?.trim() && <p>{course.description}</p>}
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>운영 시간</dt>
+                      <dd>{timeLabel(course.courseTime) || "미정"}</dd>
                     </div>
-                    <div className="course-catalog-description">
-                      <p className="course-catalog-category">
-                        {categories[course.category]}
-                        {course.targetGrades?.length > 0 && ` · ${gradeLabel(course.targetGrades)}`}
-                      </p>
-                      <h2><Link to={`/proposals/${course.id}`}>{course.title}</Link></h2>
-                      <p>{course.description?.trim() || "등록된 수업 설명이 없습니다."}</p>
+                    <div>
+                      <dt>담당 선생님</dt>
+                      <dd>{course.instructorName?.trim() || (teacher ? user.name : "미정")}</dd>
                     </div>
-                    <dl className="course-catalog-facts">
-                      <div>
-                        <dt>운영 시간</dt>
-                        <dd>{course.courseTime?.trim() || "미정"}</dd>
-                      </div>
-                      <div>
-                        <dt>담당 선생님</dt>
-                        <dd>{course.instructorName?.trim() || (teacher ? user.name : "미정")}</dd>
-                      </div>
-                    </dl>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="empty course-catalog-empty">아직 개설이 확정된 수업이 없습니다.</p>
-            )}
-          </div>
+                  </dl>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Notice
+            as="h2"
+            art="calendar"
+            category="SUBJECT"
+            title="아직 개설이 확정된 수업이 없어요"
+            actions={
+              teacher
+                ? <Link className="button" to="/teacher">제안 접수 화면으로</Link>
+                : <Link className="button" to="/">수업 제안 둘러보기</Link>
+            }
+          >
+            {teacher
+              ? "제안을 맡아 투표를 열고 시간을 확정하면 여기에 모여요."
+              : "일정 투표가 끝나고 시간이 확정되면 여기에 올라와요."}
+          </Notice>
         )}
       </Resource>
     </section>
@@ -120,9 +129,9 @@ function EnrollmentBanner({ now }) {
   const daysLeft = enrollmentWindow ? Math.ceil((enrollmentWindow.startsAt - now) / 86_400_000) : 0;
   return (
     <header className={`enroll-banner ${open ? "open" : ""}`}>
-      <div className="calendar-leaf" aria-hidden="true">
+      <div className={`calendar-leaf ${day ? "" : "undecided"}`} aria-hidden="true">
         <span>{month ? `${month}월` : "신청일"}</span>
-        <b>{day ?? "?"}</b>
+        <b>{day ?? "미정"}</b>
       </div>
       <div>
         <h1>수강신청</h1>
@@ -133,15 +142,17 @@ function EnrollmentBanner({ now }) {
               ? "수강신청이 마감됐어요"
               : enrollmentWindow
                 ? `${month}월 ${day}일 하루 동안 열려요`
-                : "신청일이 아직 정해지지 않았어요"}
+                : "신청일이 정해지면 하루 동안 열려요"}
         </p>
       </div>
       {open && (
         <p className="enroll-left">
           마감까지
           <b>
-            {minutesLeft >= 60 && `${Math.floor(minutesLeft / 60)}시간 `}
-            {minutesLeft % 60}분
+            {[
+              minutesLeft >= 60 && `${Math.floor(minutesLeft / 60)}시간`,
+              minutesLeft % 60 > 0 && `${minutesLeft % 60}분`,
+            ].filter(Boolean).join(" ")}
           </b>
         </p>
       )}
@@ -156,8 +167,19 @@ function EnrollmentBanner({ now }) {
 }
 
 function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, busy, onAct }) {
+  const { user } = useContext(Auth);
   const seats = Math.max(0, course.capacity - (course.enrollmentCount || 0));
-  const unavailable = course.canEnroll === false || full || overlaps;
+  const otherGrade =
+    user.grade && course.targetGrades?.length > 0 && !course.targetGrades.includes(user.grade);
+  const closed = course.canEnroll === false;
+  // 신청할 수 없으면 버튼에 이유를 적습니다. 실제로 되는지는 서버가 canEnroll로 알려 줍니다.
+  const blocked =
+    (closed && otherGrade && `${gradeLabel(course.targetGrades)}만 신청`) ||
+    (overlaps && "같은 시간 신청함") ||
+    (full && "2개 모두 신청함") ||
+    (seats === 0 && "정원 마감") ||
+    (closed && "신청 불가");
+  const label = enrolled ? "신청 취소" : blocked || "신청";
   return (
     <article className="enroll-ticket">
       <Link to={`/proposals/${course.id}`}>
@@ -167,7 +189,7 @@ function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, 
       <p className="enroll-time">{clockTime(course.courseTime) || "시간 미정"}</p>
       <p className="muted">
         {course.instructorName ? `${course.instructorName} 선생님` : "담당 선생님 미정"}
-        {interested && <em>관심 표시함</em>}
+        {interested && <><span className="dot"> · </span><em>관심 표시함</em></>}
       </p>
       {open && (
         <>
@@ -175,22 +197,13 @@ function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, 
             <b>{seats}</b>자리 남음 <small>/ {course.capacity}명</small>
           </p>
           <button
+            type="button"
             className={`block ${enrolled ? "quiet" : ""}`}
-            aria-label={`${course.title} ${enrolled ? "신청 취소" : "신청"}`}
-            disabled={busy !== null || (!enrolled && unavailable)}
+            aria-label={`${course.title} ${label}`}
+            disabled={busy !== null || Boolean(!enrolled && blocked)}
             onClick={() => onAct(course, enrolled)}
           >
-            {busy === course.id
-              ? "처리 중…"
-              : enrolled
-                ? "신청 취소"
-                : overlaps
-                  ? "같은 시간 신청함"
-                  : full
-                  ? "2개 모두 신청함"
-                  : unavailable
-                    ? "신청 불가"
-                    : "신청"}
+            {busy === course.id ? "처리 중…" : label}
           </button>
         </>
       )}
@@ -199,28 +212,23 @@ function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, 
 }
 
 export function Enrollments() {
+  useTitle("수강신청");
   const now = useEnrollmentClock();
   const open = isEnrollmentOpen(enrollmentWindow, now);
   const r = useResource(() =>
-      Promise.all([
-        service.courses(),
-        service.enrollments(),
-        service.myInterests(),
-      ]),
-    ),
-    [busy, setBusy] = useState(null),
-    [message, setMessage] = useState(""),
-    [error, setError] = useState(null);
-  // 신청할 때마다 목록이 사라졌다 나타나지 않도록 새로 받는 동안 이전 내용을 보여 줍니다.
-  const previous = useRef(null);
-  if (r.data) previous.current = r.data;
-  const resource = r.loading && previous.current
-    ? { ...r, loading: false, data: previous.current }
-    : r;
+    Promise.all([
+      service.courses(),
+      service.enrollments(),
+      service.myInterests(),
+    ]),
+  );
+  const [busy, setBusy] = useState(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(null);
 
   async function act(course, enrollment) {
     if (!isEnrollmentOpen(enrollmentWindow)) {
-      setError("수강신청 기간에만 신청하거나 취소할 수 있습니다.");
+      setError("수강신청 기간에만 신청하거나 취소할 수 있어요.");
       return;
     }
     setBusy(course.id);
@@ -230,7 +238,7 @@ export function Enrollments() {
       if (enrollment) await service.cancelEnrollment(enrollment.id);
       else await service.enroll(course.id);
       setMessage(
-        enrollment ? "수강신청을 취소했습니다." : "수강신청이 완료되었습니다.",
+        enrollment ? `‘${course.title}’ 신청을 취소했어요.` : `‘${course.title}’ 수업을 신청했어요.`,
       );
       r.reload();
     } catch (e) {
@@ -241,14 +249,12 @@ export function Enrollments() {
   }
 
   return (
-    <section className="enrollments-page">
+    <section>
       <EnrollmentBanner now={now} />
-      <Resource resource={resource}>
+      <Resource resource={r}>
         {([courses, enrollments, interests]) => {
           const days = groupByDay(courses.items);
-          const waiting = interests.items.filter(
-            (p) => !courses.items.some((c) => c.id === p.id),
-          );
+          const waiting = interests.items.filter(isPending);
           return (
             <>
               <div className="enroll-summary">
@@ -259,7 +265,9 @@ export function Enrollments() {
                   </p>
                 )}
               </div>
-              {message && <p className="success" role="status">{message}</p>}
+              <div role="status">
+                {message && <p className="success">{message}</p>}
+              </div>
               {error && <ErrorBox error={error} />}
               {courses.items.length ? (
                 <div className="enroll-week">
@@ -272,7 +280,7 @@ export function Enrollments() {
                         className={`enroll-day ${chosen ? "chosen" : ""}`}
                         key={day ?? "undecided"}
                       >
-                        <h3>{day ? <>{day}<span>요일</span></> : "요일 미정"}</h3>
+                        <h3>{day ? `${day}요일` : "요일 미정"}</h3>
                         <div>
                           {!items.length && <p className="muted">열리는 수업이 없어요</p>}
                           {items.map((c) => (
@@ -300,7 +308,15 @@ export function Enrollments() {
                   })}
                 </div>
               ) : (
-                <p className="empty">아직 개설이 확정된 수업이 없습니다.</p>
+                <Notice
+                  as="h2"
+                  art="calendar"
+                  category="SUBJECT"
+                  title="아직 시간표가 비어 있어요"
+                  actions={<Link className="button" to="/">수업 제안 둘러보기</Link>}
+                >
+                  개설이 확정된 수업이 여기에 요일별로 올라와요.
+                </Notice>
               )}
               <p className="enroll-note">
                 같은 시간에 열리는 수업은 하나만 신청할 수 있어요. 신청한 수업은 신청일 안에 취소할 수 있어요.
@@ -315,7 +331,7 @@ export function Enrollments() {
                         <h3>{p.title}</h3>
                         <small>개설되면 알림함으로 알려드려요</small>
                       </div>
-                      <Tag status={p.status} />
+                      <Tag p={p} />
                     </Link>
                   ))}
                 </section>
@@ -327,17 +343,17 @@ export function Enrollments() {
     </section>
   );
 }
-function isConfirmedCourse({ status }) {
-  return ["CONFIRMED", "ENROLLING", "RUNNING"].includes(status);
-}
+
+// 선생님이 먼저 할 일이 위로 오도록 놓은 순서
+const teacherStages = ["시간 확정 대기", "접수 대기", "투표 진행 중", "개설 확정"];
 
 function teacherStage(proposal, now) {
   if (proposal.status === "SUBMITTED" || proposal.awaitingTeacher) return "접수 대기";
   if (isConfirmedCourse(proposal)) return "개설 확정";
-  if (["REVIEWING", "VOTE_CLOSED"].includes(proposal.status)) return "일정 확정 대기";
+  if (["REVIEWING", "VOTE_CLOSED"].includes(proposal.status)) return "시간 확정 대기";
   const deadline = proposal.voteDeadline ?? proposal.voteEndAt;
   return deadline && new Date(deadline).getTime() <= now
-    ? "일정 확정 대기"
+    ? "시간 확정 대기"
     : "투표 진행 중";
 }
 
@@ -358,9 +374,13 @@ async function loadTeacherQueue() {
 }
 
 export function Teacher() {
-  const { user, logout, switchDemo } = useContext(Auth);
+  useTitle("제안 접수 · 일정 확정");
   const queue = useResource(loadTeacherQueue);
-  const [selected, setSelected] = useState(null);
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  // 고른 제안은 주소에 둡니다. 좁은 화면에서는 고르기 전에 목록만, 고른 뒤에 상세만 보입니다.
+  const selected = params.get("id");
+  const chosen = queue.data?.find((proposal) => String(proposal.id) === selected);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -368,116 +388,127 @@ export function Teacher() {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <div className="admin-layout teacher-layout">
-      <aside className="admin-sidebar">
-        <Logo compact />
-        <h2>선생님 화면</h2>
-        <p className="muted">{user.name}</p>
-        <Link className="admin-selected" to="/teacher" aria-current="page">
-          제안 접수 · 일정 확정
-        </Link>
-        <Link to="/courses">개설 확정 수업</Link>
-        {demoMode && (
-          <button className="quiet" onClick={() => switchDemo("STUDENT")}>
-            학생 화면 체험
-          </button>
-        )}
-        <button className="quiet" onClick={logout}>로그아웃</button>
-        {demoMode && <p>체험 모드 · 변경 사항은 이 브라우저에 저장됩니다.</p>}
-      </aside>
-      <section className="admin-content">
-        <div className="page-heading">
-          <div>
-            <h1>제안 접수 및 일정 확정</h1>
-            <p className="subtitle">
-              학생 제안을 맡아 일정 투표를 열고, 투표가 끝나면 수업 시간을 확정하세요.
-            </p>
-          </div>
+    <section className={chosen ? "teacher-page chosen" : "teacher-page"}>
+      <div className="page-heading">
+        <div>
+          <h1>제안 접수 및 일정 확정</h1>
+          <p className="subtitle">
+            학생 제안을 맡아 일정 투표를 열고, 투표가 끝나면 수업 시간을 확정하세요.
+          </p>
         </div>
-        {message && <p role="status" className="success">{message}</p>}
-        <Resource resource={queue}>
-          {(items) => {
-            const current = items.find((proposal) => proposal.id === selected) ?? items[0];
-            if (!current) {
-              return <p className="empty">받을 수 있는 제안과 담당 중인 제안이 없습니다.</p>;
-            }
+      </div>
+      <Resource resource={queue}>
+        {(items) => {
+          const groups = teacherStages
+            .map((stage) => [stage, items.filter((proposal) => teacherStage(proposal, now) === stage)])
+            .filter(([, proposals]) => proposals.length);
+          const current = chosen ?? groups[0]?.[1][0];
+          if (!current) {
             return (
-              <div className="review-layout">
-                <section className="review-queue" aria-label="제안 목록">
-                  {items.map((proposal) => (
-                    <button
-                      type="button"
-                      className={`review-item ${proposal.id === current.id ? "selected" : ""}`}
-                      aria-pressed={proposal.id === current.id}
-                      onClick={() => {
-                        setSelected(proposal.id);
-                        setMessage("");
-                      }}
-                      key={proposal.id}
-                    >
-                      <small>
-                        {gradeLabel(proposal.targetGrades)} · {categories[proposal.category]}
-                      </small>
-                      <strong>{proposal.title}</strong>
-                      <span>{teacherStage(proposal, now)}</span>
-                    </button>
-                  ))}
-                </section>
-                <TeacherProposal
-                  key={current.id}
-                  proposal={current}
-                  now={now}
-                  onSaved={(updated, text) => {
-                    setSelected(updated.id);
-                    setMessage(text);
-                    queue.reload();
-                  }}
-                />
-              </div>
+              <Notice as="h2" title="지금은 처리할 제안이 없어요" art="stamp">
+                학생이 새 수업을 제안하면 여기에 올라와요.
+              </Notice>
             );
-          }}
-        </Resource>
-      </section>
-    </div>
+          }
+          return (
+            <div className="review-layout">
+              <nav aria-label="제안 목록">
+                {groups.map(([stage, proposals]) => (
+                  <section key={stage}>
+                    <h2>{stage} <small>{proposals.length}</small></h2>
+                    {proposals.map((proposal) => (
+                      <Link
+                        className="review-item"
+                        to={`?id=${proposal.id}`}
+                        aria-current={proposal.id === current.id || undefined}
+                        onClick={() => setMessage("")}
+                        key={proposal.id}
+                      >
+                        <Thumb p={proposal} />
+                        <span>
+                          <strong>{proposal.title}</strong>
+                          <small>{posterMeta(proposal)}</small>
+                        </span>
+                        <Icon name="back" size={16} />
+                      </Link>
+                    ))}
+                  </section>
+                ))}
+              </nav>
+              <TeacherProposal
+                key={current.id}
+                proposal={current}
+                stage={teacherStage(current, now)}
+                chosen={Boolean(chosen)}
+                message={message}
+                onSaved={(updated, text) => {
+                  navigate(`?id=${updated.id}`, { replace: true });
+                  setMessage(text);
+                  queue.reload();
+                }}
+              />
+            </div>
+          );
+        }}
+      </Resource>
+    </section>
   );
 }
 
-function TeacherProposal({ proposal, now, onSaved }) {
-  const deadline = proposal.voteDeadline ?? proposal.voteEndAt;
-  const stage = teacherStage(proposal, now);
+function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!chosen) return;
+    const item = ref.current.previousElementSibling.querySelector("[aria-current]");
+    const listed = Boolean(item?.offsetParent);
+    if (listed) item.scrollIntoView({ block: "nearest" });
+    // 목록이 숨는 좁은 화면이거나 방금 누른 버튼이 사라졌으면 초점을 상세로 옮깁니다.
+    if (!listed || message) ref.current.focus({ preventScroll: true });
+  }, [chosen, stage]);
   return (
-    <div className="teacher-proposal">
-      <article className="panel">
-        <span className={`tag ${proposal.status}`}>{stage}</span>
-        <h2 className="review-title">{proposal.title}</h2>
-        <p className="muted">
-          제안자 {proposal.proposerName} · {gradeLabel(proposal.targetGrades)} ·
-          희망 정원 {proposal.capacity ?? 20}명
-        </p>
-        <h3>제안 사유</h3>
-        <p className="preline">{proposal.description}</p>
-        {proposal.activityPlan && (
-          <>
-            <h3>활동 계획</h3>
-            <p className="preline">{proposal.activityPlan}</p>
-          </>
-        )}
-        <Link className="text-link" to={`/proposals/${proposal.id}`}>제안 상세 보기</Link>
+    <div className="review-detail" ref={ref} tabIndex={-1}>
+      <Back to="/teacher">제안 목록</Back>
+      <article className="panel teacher-proposal">
+        <header className={`detail-banner cat-${proposal.category}`}>
+          <p className="poster-meta">{posterMeta(proposal)}</p>
+          <h2>{proposal.title}</h2>
+          <p>제안자 {proposal.proposerName}</p>
+          <PosterArt category={proposal.category} title={proposal.title} />
+        </header>
+        <div>
+          <dl className="facts">
+            {[
+              ["수업 대상", gradeLabel(proposal.targetGrades)],
+              ["희망 정원", `${proposal.capacity ?? 20}명`],
+              ["관심", `${proposal.interestCount ?? 0}명`],
+            ].map(([term, value]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <h3>제안 사유</h3>
+          <p className="preline">{proposal.description}</p>
+          {proposal.activityPlan && (
+            <>
+              <h3>활동 계획</h3>
+              <p className="preline">{proposal.activityPlan}</p>
+            </>
+          )}
+          <Link className="text-link" to={`/proposals/${proposal.id}`}>학생에게 보이는 화면 보기</Link>
+        </div>
       </article>
+      <div role="status">
+        {message && <p className="success">{message}</p>}
+      </div>
       {stage === "접수 대기" && <AcceptProposal proposal={proposal} onSaved={onSaved} />}
-      {stage === "투표 진행 중" && (
-        <section className="panel">
-          <h2>일정 투표 진행 중</h2>
-          <p>마감 {date(deadline)} (한국 시간)</p>
-          <p className="muted">투표 마감 후 후보 시간 중 하나를 확정할 수 있습니다.</p>
-          <CloseProposalVote proposal={proposal} onSaved={onSaved} />
-        </section>
-      )}
-      {stage === "일정 확정 대기" && <ConfirmProposal proposal={proposal} onSaved={onSaved} />}
+      {stage === "투표 진행 중" && <CloseProposalVote proposal={proposal} onSaved={onSaved} />}
+      {stage === "시간 확정 대기" && <ConfirmProposal proposal={proposal} onSaved={onSaved} />}
       {stage === "개설 확정" && (
         <section className="panel">
           <h2>확정된 수업 시간</h2>
-          <p>{proposal.courseTime ?? proposal.schedule?.label ?? "미정"}</p>
+          <p className="course-time">{timeLabel(proposal.courseTime ?? proposal.schedule?.label) || "미정"}</p>
           <Link className="text-link" to="/courses">개설 확정 수업 보기</Link>
         </section>
       )}
@@ -486,49 +517,49 @@ function TeacherProposal({ proposal, now, onSaved }) {
 }
 
 function CloseProposalVote({ proposal, onSaved }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  async function close() {
-    if (!window.confirm("지금 투표를 마감할까요? 이미 제출된 응답은 유지됩니다.")) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await service.closeProposalVote(proposal.id);
-      onSaved(updated, "투표를 마감했습니다. 결과를 보고 운영 시간을 확정하세요.");
-    } catch (error) {
-      setError(error);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <>
-      <div className="teacher-vote-actions">
+    <section className="panel stack">
+      <h2>일정 투표 진행 중</h2>
+      <p>
+        {date(proposal.voteDeadline ?? proposal.voteEndAt)}에 마감돼요. 마감되면 후보 중 하나로 수업 시간을 확정할 수 있어요.
+      </p>
+      <div className="button-row">
         <Link className="button quiet" to={`/proposals/${proposal.id}/result`}>
-          투표 응답 보기
+          지금까지 응답 보기
         </Link>
-        <button className="danger-outline" type="button" disabled={busy} onClick={close}>
-          {busy ? "마감 중…" : "투표 마감"}
-        </button>
+        <ConfirmButton
+          label="투표 마감하기"
+          title="지금 투표를 마감할까요?"
+          text="이미 제출된 응답은 그대로 남아요. 마감한 투표는 다시 열 수 없어요."
+          confirmLabel="마감하기"
+          busyLabel="마감 중…"
+          onConfirm={async () => {
+            const updated = await service.closeProposalVote(proposal.id);
+            onSaved(updated, "투표를 마감했어요. 결과를 보고 수업 시간을 확정하세요.");
+          }}
+        />
       </div>
-      {error && <ErrorBox error={error} />}
-    </>
+    </section>
   );
+}
+
+// 일주일 뒤 오후 6시(한국 시간). datetime-local 입력칸에 넣는 모양입니다.
+function suggestedDeadline() {
+  const seoul = new Date(Date.now() + (7 * 24 + 9) * 60 * 60 * 1000);
+  return `${seoul.toISOString().slice(0, 10)}T18:00`;
 }
 
 function AcceptProposal({ proposal, onSaved }) {
   const slots = useResource(() => service.timeSlots());
   const [timeSlotIds, setTimeSlotIds] = useState([]);
-  const [deadline, setDeadline] = useState("");
+  const [deadline, setDeadline] = useState(suggestedDeadline);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault();
     const voteEndAt = new Date(`${deadline}+09:00`);
     if (!Number.isFinite(voteEndAt.getTime()) || voteEndAt.getTime() <= Date.now()) {
-      setError("현재 시각보다 늦은 마감 일시를 선택해 주세요.");
+      setError("지금보다 늦은 마감 일시를 골라 주세요.");
       return;
     }
     setBusy(true);
@@ -538,7 +569,7 @@ function AcceptProposal({ proposal, onSaved }) {
         timeSlotIds,
         voteEndAt: voteEndAt.toISOString(),
       });
-      onSaved(updated, "제안을 접수하고 대상 학년의 일정 투표를 열었습니다.");
+      onSaved(updated, `제안을 맡았어요. ${gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 시작됐어요.`);
     } catch (error) {
       setError(error);
       setBusy(false);
@@ -546,22 +577,19 @@ function AcceptProposal({ proposal, onSaved }) {
   }
   return (
     <section className="panel">
-      <h2>제안 접수</h2>
-      <p>제안을 맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작됩니다.</p>
+      <h2>제안 맡기</h2>
+      <p>제안을 맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작돼요.</p>
       <Resource resource={slots}>
         {({ items }) => items.length ? (
-          <form className="teacher-form" onSubmit={submit}>
-            <fieldset disabled={busy}>
+          <form className="stack" onSubmit={submit}>
+            <fieldset className="field" disabled={busy}>
               <legend>투표 후보 시간</legend>
-              <div className="teacher-slot-options">
+              <div className="options columns">
                 {items.map((slot) => {
                   const id = slot.timeSlotId ?? slot.id;
                   const selected = timeSlotIds.includes(id);
-                  const label = slot.day && slot.endPeriod > slot.period
-                    ? `${slot.day} ${slot.period}교시~${slot.endPeriod}교시`
-                    : slot.label ?? slot.day;
                   return (
-                    <label className="teacher-slot" key={id}>
+                    <label className="option" key={id}>
                       <input
                         type="checkbox"
                         checked={selected}
@@ -569,13 +597,13 @@ function AcceptProposal({ proposal, onSaved }) {
                           ? previous.filter((value) => value !== id)
                           : [...previous, id])}
                       />
-                      {label}
+                      {slotLabel(slot)}
                     </label>
                   );
                 })}
               </div>
             </fieldset>
-            <label className="field">
+            <label className="field deadline-field">
               투표 마감 일시 (한국 시간)
               <input
                 type="datetime-local"
@@ -585,12 +613,14 @@ function AcceptProposal({ proposal, onSaved }) {
                 onChange={(event) => setDeadline(event.target.value)}
               />
             </label>
-            <button disabled={busy || !timeSlotIds.length || !deadline}>
-              {busy ? "접수 중…" : "제안 맡고 투표 열기"}
-            </button>
             {error && <ErrorBox error={error} />}
+            <button disabled={busy || !timeSlotIds.length || !deadline}>
+              {busy
+                ? "맡는 중…"
+                : timeSlotIds.length ? "제안 맡고 투표 열기" : "후보 시간을 골라 주세요"}
+            </button>
           </form>
-        ) : <p className="empty">선택할 수 있는 후보 시간이 없습니다.</p>}
+        ) : <p className="muted">선택할 수 있는 후보 시간이 없어요.</p>}
       </Resource>
     </section>
   );
@@ -607,7 +637,7 @@ function ConfirmProposal({ proposal, onSaved }) {
     setError(null);
     try {
       const updated = await service.confirmProposal(proposal.id, { timeSlotId });
-      onSaved(updated, "수업 시간과 개설을 확정했습니다.");
+      onSaved(updated, "수업 시간을 확정하고 개설했어요.");
     } catch (error) {
       setError(error);
       setBusy(false);
@@ -615,45 +645,42 @@ function ConfirmProposal({ proposal, onSaved }) {
   }
   return (
     <section className="panel">
-      <h2>투표 결과 및 일정 확정</h2>
+      <h2>수업 시간 확정하기</h2>
       <Resource resource={result}>
         {({ slots, totalRespondents }) => slots.some((slot) => slot.isActive !== false) ? (
-          <form className="teacher-form" onSubmit={submit}>
-            <p className="muted">총 {totalRespondents}명 응답 · 확정할 수업 시간을 선택하세요.</p>
-            <fieldset disabled={busy}>
-              <legend>후보별 응답</legend>
-              <div className="teacher-slot-options">
-                {slots.map((slot) => {
-                  const id = slot.timeSlotId ?? slot.id;
-                  return (
-                    <label className="teacher-slot" key={id}>
-                      <input
-                        required
-                        disabled={slot.isActive === false}
-                        name="confirmed-slot"
-                        type="radio"
-                        checked={timeSlotId === id}
-                        onChange={() => setTimeSlotId(id)}
-                      />
-                      <span>
-                        <b>{slot.label ?? slot.day}</b>
-                        <small>
-                          가능 {slot.availableCount}명 · 조정 가능 {slot.adjustableCount}명 ·
-                          불가능 {slot.unavailableCount}명
-                        </small>
-                        {slot.isActive === false && <small>현재 선택할 수 없는 시간</small>}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+          <form className="stack" onSubmit={submit}>
+            <p>
+              {totalRespondents
+                ? `${totalRespondents}명이 응답했어요. 확정할 시간을 골라 주세요.`
+                : "응답한 학생이 없어요. 그래도 후보 중 하나로 확정할 수 있어요."}
+            </p>
+            <fieldset className="options" disabled={busy} aria-label="확정할 시간">
+              {slots.map((slot) => {
+                const id = slot.timeSlotId ?? slot.id;
+                return (
+                  <label className="option" key={id}>
+                    <input
+                      required
+                      disabled={slot.isActive === false}
+                      name="confirmed-slot"
+                      type="radio"
+                      checked={timeSlotId === id}
+                      onChange={() => setTimeSlotId(id)}
+                    />
+                    <div>
+                      <SlotResult slot={slot} total={totalRespondents} most={slot.id === mostAvailable(slots)} />
+                      {slot.isActive === false && <small>지금은 고를 수 없는 시간이에요</small>}
+                    </div>
+                  </label>
+                );
+              })}
             </fieldset>
-            <button disabled={busy || timeSlotId == null}>
-              {busy ? "확정 중…" : "일정 및 개설 확정"}
-            </button>
             {error && <ErrorBox error={error} />}
+            <button disabled={busy || timeSlotId == null}>
+              {busy ? "확정 중…" : timeSlotId == null ? "확정할 시간을 골라 주세요" : "이 시간으로 개설 확정하기"}
+            </button>
           </form>
-        ) : <p className="empty">현재 확정할 수 있는 후보 시간이 없습니다.</p>}
+        ) : <p className="muted">지금 확정할 수 있는 후보 시간이 없어요.</p>}
       </Resource>
     </section>
   );

@@ -1,7 +1,7 @@
 import { useState, useContext } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
-import { Auth, Logo, ErrorBox, Icon } from "../ui";
+import { Auth, Logo, ErrorBox, Icon, useTitle } from "../ui";
 import WeekTimetable from "../WeekTimetable";
 import PosterWall from "../PosterWall";
 
@@ -31,21 +31,8 @@ function AfterSteps({ steps }) {
 }
 
 export function Welcome() {
-  const { reload, switchDemo } = useContext(Auth);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  async function browseDemo() {
-    setBusy(true);
-    setError(null);
-    try {
-      await service.startDemo();
-      await reload();
-    } catch (error) {
-      setError(error);
-      setBusy(false);
-    }
-  }
+  useTitle();
+  const { switchDemo } = useContext(Auth);
 
   return (
     <section className="welcome-page">
@@ -65,8 +52,8 @@ export function Welcome() {
               시작하기
             </Link>
             {demoMode ? (
-              <button className="quiet" disabled={busy} onClick={browseDemo}>
-                {busy ? "불러오는 중…" : "지금 올라온 제안 보기"}
+              <button type="button" className="quiet" onClick={() => switchDemo("STUDENT")}>
+                지금 올라온 제안 보기
               </button>
             ) : (
               <Link className="button quiet" to="/login">
@@ -77,20 +64,19 @@ export function Welcome() {
           {demoMode && (
             <p className="welcome-teacher">
               선생님이신가요?
-              <button disabled={busy} onClick={() => switchDemo("TEACHER")}>
+              <button type="button" onClick={() => switchDemo("TEACHER")}>
                 선생님 화면 체험
               </button>
             </p>
           )}
-          {error && <ErrorBox error={error} />}
         </div>
         <PosterWall />
       </div>
       <div className="welcome-flow">
-        <div>
+        <section>
           <h2>제안이 수업이 되기까지</h2>
           <AfterSteps steps={welcomeSteps} />
-        </div>
+        </section>
         <WeekTimetable />
       </div>
     </section>
@@ -98,13 +84,13 @@ export function Welcome() {
 }
 
 export function Login() {
-  const { reload, switchDemo } = useContext(Auth),
-    navigate = useNavigate();
+  useTitle("로그인");
+  const { enter, switchDemo } = useContext(Auth);
   const destination = useLocation().state?.from || "/";
-  const [error, setError] = useState(null),
-    [busy, setBusy] = useState(false),
-    [visible, setVisible] = useState(false),
-    [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [recovery, setRecovery] = useState(false);
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -116,21 +102,7 @@ export function Login() {
         password: f.get("password"),
         rememberMe: f.has("rememberMe"),
       });
-      await reload();
-      navigate(destination, { replace: true });
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function startDemo() {
-    setBusy(true);
-    setError(null);
-    try {
-      await service.startDemo();
-      await reload();
-      navigate(destination, { replace: true });
+      enter(await service.me(), destination);
     } catch (e) {
       setError(e);
     } finally {
@@ -141,7 +113,7 @@ export function Login() {
     <div className="login-layout">
       <section className="login-story">
         <Logo />
-        <div className="login-story-copy">
+        <div>
           <h1>
             듣고 싶은 수업,
             <br />
@@ -152,14 +124,15 @@ export function Login() {
         <PosterWall count={3} />
       </section>
       <section className="login-form">
-        <div className="login-form-content">
+        <div>
           <h2>로그인</h2>
-          <form onSubmit={submit}>
+          <form className="stack" onSubmit={submit}>
             <label className="field">
               아이디
               <input
                 name="username"
                 autoComplete="username"
+                autoCapitalize="none"
                 required
                 placeholder="아이디 입력"
               />
@@ -180,10 +153,9 @@ export function Login() {
                   type="button"
                   className="icon-button"
                   onClick={() => setVisible(!visible)}
-                  aria-pressed={visible}
                   aria-label={visible ? "비밀번호 숨기기" : "비밀번호 보기"}
                 >
-                  <Icon name="eye" size={20} />
+                  <Icon name={visible ? "eyeOff" : "eye"} size={20} />
                 </button>
               </div>
             </div>
@@ -199,36 +171,28 @@ export function Login() {
           <div className="auth-links">
             <button
               type="button"
-              className="icon-button"
+              className="link-button"
               aria-expanded={recovery}
               onClick={() => setRecovery(!recovery)}
             >
               비밀번호 찾기
             </button>
-            <Link to="/signup">회원가입</Link>
+            <Link className="text-link" to="/signup">회원가입</Link>
           </div>
-          {recovery && (
-            <p className="info" role="status">
-              학교 계정 비밀번호 재설정은 담당 선생님에게 문의해 주세요.
-            </p>
-          )}
+          <div role="status">
+            {recovery && (
+              <p className="muted">
+                학교 계정 비밀번호는 담당 선생님에게 재설정을 요청해 주세요.
+              </p>
+            )}
+          </div>
           {demoMode && (
             <div className="demo-choice">
               <p>가입 없이 둘러보기</p>
-              <button
-                type="button"
-                className="quiet"
-                disabled={busy}
-                onClick={startDemo}
-              >
+              <button type="button" className="quiet" onClick={() => switchDemo("STUDENT")}>
                 학생 화면 체험
               </button>
-              <button
-                type="button"
-                className="quiet"
-                disabled={busy}
-                onClick={() => switchDemo("TEACHER")}
-              >
+              <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>
                 선생님 화면 체험
               </button>
             </div>
@@ -238,39 +202,36 @@ export function Login() {
     </div>
   );
 }
+
+const signupSteps = ["정보 입력 · 약관 동의", "선생님 확인", "로그인"];
+
 export function Signup() {
-  const [error, setError] = useState(null),
-    [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false),
-    [terms, setTerms] = useState(false),
-    [privacy, setPrivacy] = useState(false),
-    [optional, setOptional] = useState(false),
-    [usernameCheck, setCheck] = useState(null),
-    [username, setUsername] = useState("");
-  const checkedAll = terms && privacy && optional;
+  useTitle("회원가입");
+  const [error, setError] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [optional, setOptional] = useState(false);
+  const [usernameCheck, setCheck] = useState(null);
+  const [username, setUsername] = useState("");
   async function check() {
     if (!username.trim()) return;
     try {
       const result = await service.usernameCheck(username);
       setCheck({ username, available: result.available });
+      setError(null);
     } catch (e) {
       setError(e);
     }
   }
-  const usernameUnavailable =
-    usernameCheck?.username === username && !usernameCheck.available;
-  const checkMessage =
-    usernameCheck?.username === username
-      ? usernameCheck.available
-        ? "사용 가능한 아이디입니다."
-        : "이미 사용 중인 아이디입니다."
-      : null;
+  const checked = usernameCheck?.username === username ? usernameCheck : null;
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setError(null);
     if (f.get("password") !== f.get("confirm")) {
-      setError(new Error("비밀번호가 일치하지 않습니다."));
+      setError(new Error("비밀번호가 서로 달라요. 다시 확인해 주세요."));
       return;
     }
     if (!terms || !privacy) {
@@ -292,244 +253,193 @@ export function Signup() {
         privacyAgreed: privacy,
         notificationConsent: optional,
       });
-      setMessage(
-        "가입 신청이 접수되었습니다. 관리자 승인 후 로그인할 수 있습니다.",
-      );
+      setSubmitted(true);
+      window.scrollTo(0, 0);
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
     }
   }
+  const step = submitted ? 1 : 0;
   return (
-    <section className="signup-page">
-      <div className="signup-layout">
-        <aside className="signup-steps">
-          <h1>회원가입</h1>
-          <ol>
-            {["가입 인증번호", "정보 입력 · 약관 동의", "선생님 승인 대기"].map(
-              (step, index) => (
-                <li
-                  key={step}
-                  aria-current={
-                    index === (message ? 2 : 1) ? "step" : undefined
-                  }
-                >
-                  <span aria-hidden="true">{index + 1}</span>
-                  {step}
-                </li>
-              ),
-            )}
-          </ol>
-          <div className="info">
-            가입 신청 후 담당 선생님이 학번·이름을 재학생 명부와 확인하면
-            로그인할 수 있어요. 1인 1계정만 허용돼요.
+    <section className="signup-layout">
+      <aside>
+        <h1>회원가입</h1>
+        <ol className="timeline">
+          {signupSteps.map((label, index) => (
+            <li
+              key={label}
+              className={index < step ? "done" : undefined}
+              aria-current={index === step ? "step" : undefined}
+            >
+              {label}
+            </li>
+          ))}
+        </ol>
+        <p className="muted">
+          담당 선생님이 학번과 이름을 재학생 명부와 확인하면 로그인할 수 있어요. 한 사람이 계정 하나만 만들 수 있어요.
+        </p>
+      </aside>
+      {submitted ? (
+        <section className="panel stack" role="status">
+          <h2>가입 신청을 보냈어요</h2>
+          <p>담당 선생님이 확인하면 로그인할 수 있어요.</p>
+          <div>
+            <Link className="button" to="/login">로그인 화면으로</Link>
           </div>
-        </aside>
-        {message ? (
-          <section className="panel signup-confirmation">
-            <h2>선생님 승인 대기</h2>
-            <p className="success" role="status">
-              {message}
+        </section>
+      ) : (
+        <form onSubmit={submit}>
+          {demoMode && (
+            <p className="warning">
+              체험 모드라서 가입 신청은 보내지 않아요. 화면만 둘러볼 수 있어요.
             </p>
-            <Link className="button" to="/login">
-              로그인으로 이동
-            </Link>
+          )}
+          <section className="panel stack">
+            <h2>가입 인증번호</h2>
+            <label className="field">
+              인증번호 <span className="required">*</span>
+              <input name="signupCode" required placeholder="학교에서 받은 인증번호" />
+            </label>
           </section>
-        ) : (
-          <form onSubmit={submit}>
-            {demoMode && (
-              <p className="info">
-                체험 모드에서는 가입 화면을 둘러볼 수 있어요. 실제 가입은 학교
-                서비스에서 신청해 주세요.
-              </p>
-            )}
-            <section className="panel">
-              <h2>가입 인증번호</h2>
-              <label className="field">
-                인증번호 <span className="required">*</span>
-                <input
-                  name="signupCode"
-                  required
-                  placeholder="학교에서 받은 인증번호"
-                />
+          <section className="panel stack">
+            <h2>계정</h2>
+            <div className="field">
+              <label htmlFor="signup-username">
+                아이디 <span className="required">*</span>
               </label>
-              <small className="muted">
-                인증번호는 가입 신청할 때 확인해요.
-              </small>
-            </section>
-            <section className="panel">
-              <h2>계정</h2>
-              <div className="field">
-                <label htmlFor="signup-username">
-                  아이디 <span className="required">*</span>
-                </label>
-                <div className="inline-input">
-                  <input
-                    name="username"
-                    id="signup-username"
-                    autoComplete="username"
-                    aria-invalid={usernameUnavailable || undefined}
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      setCheck(null);
-                    }}
-                    required
-                    minLength={4}
-                    placeholder="아이디 입력"
-                  />
-                  <button
-                    className="quiet"
-                    type="button"
-                    onClick={check}
-                    disabled={username.trim().length < 4}
-                  >
-                    중복 확인
-                  </button>
-                </div>
-              </div>
-              {checkMessage && (
-                <p
-                  className={
-                    usernameUnavailable ? "field-invalid" : "field-valid"
-                  }
-                  role="status"
+              <div className="inline-input">
+                <input
+                  name="username"
+                  id="signup-username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  aria-invalid={checked?.available === false || undefined}
+                  aria-describedby="username-check"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setCheck(null);
+                  }}
+                  required
+                  minLength={4}
+                  placeholder="4자 이상 입력"
+                />
+                <button
+                  className="quiet"
+                  type="button"
+                  onClick={check}
+                  disabled={username.trim().length < 4}
                 >
-                  {checkMessage}
-                </p>
-              )}
-              <div className="form-row">
-                <label className="field">
-                  비밀번호 <span className="required">*</span>
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    placeholder="8자 이상 입력"
-                  />
-                </label>
-                <label className="field">
-                  비밀번호 확인 <span className="required">*</span>
-                  <input
-                    name="confirm"
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    placeholder="한 번 더 입력"
-                  />
-                </label>
+                  중복 확인
+                </button>
               </div>
-            </section>
-            <section className="panel">
-              <h2>학생 정보</h2>
-              <div className="form-row signup-student-fields">
-                <label className="field">
-                  이름 <span className="required">*</span>
-                  <input name="name" required placeholder="홍길동" />
-                </label>
-                <label className="field">
-                  학번 <span className="required">*</span>
-                  <input
-                    name="studentNumber"
-                    inputMode="numeric"
-                    required
-                    placeholder="20301"
-                  />
-                </label>
-                <label className="field">
-                  학년
-                  <select name="grade">
-                    {[1, 2, 3].map((n) => (
-                      <option key={n} value={n}>
-                        {n}학년
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">
-                  반
-                  <select name="classNumber">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                      <option key={n} value={n}>
-                        {n}반
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <div role="status" id="username-check">
+                {checked && (
+                  <p className={checked.available ? "field-valid" : "field-invalid"}>
+                    {checked.available ? "쓸 수 있는 아이디예요." : "이미 쓰고 있는 아이디예요."}
+                  </p>
+                )}
               </div>
-              <label className="field">
-                이메일 (선택)
-                <input
-                  name="email"
-                  type="email"
-                  placeholder="name@example.com"
-                />
-              </label>
-              <small className="muted">비밀번호를 다시 설정할 때 사용해요.</small>
-            </section>
-            <section className="panel terms">
-              <h2>약관 동의</h2>
-              <label className="choice">
-                <input
-                  type="checkbox"
-                  checked={checkedAll}
-                  onChange={(e) => {
-                    setTerms(e.target.checked);
-                    setPrivacy(e.target.checked);
-                    setOptional(e.target.checked);
-                  }}
-                />
-                약관 전체 동의
-              </label>
-              <label className="choice">
-                <input
-                  required
-                  type="checkbox"
-                  checked={terms}
-                  onChange={(e) => {
-                    setTerms(e.target.checked);
-                  }}
-                />
-                이용약관 동의 (필수)
-              </label>
-              <label className="choice">
-                <input
-                  required
-                  type="checkbox"
-                  checked={privacy}
-                  onChange={(e) => {
-                    setPrivacy(e.target.checked);
-                  }}
-                />
-                개인정보 수집·이용 동의 (필수)
-              </label>
-              <label className="choice">
-                <input
-                  type="checkbox"
-                  checked={optional}
-                  onChange={(e) => {
-                    setOptional(e.target.checked);
-                  }}
-                />
-                알림 수신 (선택)
-              </label>
-            </section>
-            {error && <ErrorBox error={error} />}
-            <div className="form-actions">
-              <Link className="quiet" to="/login">
-                취소
-              </Link>
-              <button disabled={busy || demoMode}>
-                {busy ? "접수 중…" : "가입 신청"}
-              </button>
             </div>
-          </form>
-        )}
-      </div>
+            <div className="form-row">
+              <label className="field">
+                비밀번호 <span className="required">*</span>
+                <input
+                  name="password"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="8자 이상 입력"
+                />
+              </label>
+              <label className="field">
+                비밀번호 확인 <span className="required">*</span>
+                <input
+                  name="confirm"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="한 번 더 입력"
+                />
+              </label>
+            </div>
+          </section>
+          <section className="panel stack">
+            <h2>학생 정보</h2>
+            <div className="form-row student-fields">
+              <label className="field">
+                이름 <span className="required">*</span>
+                <input name="name" required autoComplete="name" placeholder="홍길동" />
+              </label>
+              <label className="field">
+                학번 <span className="required">*</span>
+                <input name="studentNumber" inputMode="numeric" required placeholder="20301" />
+              </label>
+              <label className="field">
+                학년
+                <select name="grade">
+                  {[1, 2, 3].map((n) => (
+                    <option key={n} value={n}>{n}학년</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                반
+                <select name="classNumber">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={n}>{n}반</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="field">
+              이메일 (선택)
+              <input name="email" type="email" autoComplete="email" placeholder="비밀번호를 다시 설정할 때 써요" />
+            </label>
+          </section>
+          <section className="panel terms">
+            <h2>약관 동의</h2>
+            <label className="choice">
+              <input
+                type="checkbox"
+                checked={terms && privacy && optional}
+                onChange={(e) => {
+                  setTerms(e.target.checked);
+                  setPrivacy(e.target.checked);
+                  setOptional(e.target.checked);
+                }}
+              />
+              모두 동의
+            </label>
+            {[
+              ["이용약관 동의 (필수)", terms, setTerms, true],
+              ["개인정보 수집·이용 동의 (필수)", privacy, setPrivacy, true],
+              ["알림 수신 동의 (선택)", optional, setOptional, false],
+            ].map(([label, value, set, required]) => (
+              <label className="choice" key={label}>
+                <input
+                  type="checkbox"
+                  required={required}
+                  checked={value}
+                  onChange={(e) => set(e.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </section>
+          {error && <ErrorBox error={error} />}
+          <div className="form-actions">
+            <Link className="button quiet" to="/login">취소</Link>
+            <button disabled={busy || demoMode}>
+              {demoMode ? "체험 모드에서는 신청할 수 없어요" : busy ? "보내는 중…" : "가입 신청하기"}
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

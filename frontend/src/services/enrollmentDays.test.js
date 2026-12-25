@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDemo, seed } from "../lib/demo.js";
-import { clockTime, enrollmentWindowFor, groupByDay } from "../lib/enrollmentSchedule.js";
+import { clockTime, enrollmentWindowFor, groupByDay, slotLabel, timeLabel } from "../lib/enrollmentSchedule.js";
 
 test("Monday and Wednesday always show and unexpected days are not hidden", () => {
   const shape = (courses) => groupByDay(courses).map(({ day, items }) => [day, items.map(({ id }) => id)]);
@@ -42,8 +42,49 @@ test("only one course can be taken in the same time slot", async () => {
   assert.equal((await api.enrollments()).items.length, 2);
 });
 
+test("only students in the target grades can enroll", async () => {
+  const state = seed();
+  state.proposals.find(({ id }) => id === 6).targetGrades = [2, 3];
+  const api = demoAt(state);
+  await api.startDemo();
+  const { items } = await api.courses();
+  assert.deepEqual(items.map(({ canEnroll }) => canEnroll), [true, true, false]);
+  await assert.rejects(api.enroll(6), /대상 학년/);
+  assert.equal((await api.enrollments()).items.length, 0);
+});
+
 test("clock time drops the weekday already shown in the column", () => {
-  assert.equal(clockTime("매주 수요일 8교시~10교시"), "8교시~10교시");
-  assert.equal(clockTime("월요일 8교시~10교시"), "8교시~10교시");
+  assert.equal(clockTime("매주 수요일 8교시~10교시"), "8~10교시");
+  assert.equal(clockTime("월요일 8교시~10교시"), "8~10교시");
+  assert.equal(clockTime("수요일 16:00–17:00"), "16:00–17:00");
   assert.equal(clockTime(), "");
+  assert.equal(clockTime(null), "");
+});
+
+test("times are written the same way wherever they come from", () => {
+  assert.equal(timeLabel("매주 월요일 8교시~10교시"), "월요일 8~10교시");
+  assert.equal(slotLabel({ day: "수요일", period: 8, endPeriod: 10, label: "수요일 8교시" }), "수요일 8~10교시");
+  assert.equal(slotLabel({ day: "월요일", period: 8, label: "월요일 8교시" }), "월요일 8교시");
+  assert.equal(slotLabel({ day: "월요일" }), "월요일");
+});
+
+test("saved sample data gets the missing slot times and activity plans", async () => {
+  const old = seed();
+  for (const proposal of old.proposals) delete proposal.activityPlan;
+  old.proposals.find(({ id }) => id === 2).slots = [
+    { id: 1, day: "월요일", period: 8 },
+    { id: 2, day: "수요일", period: 8 },
+  ];
+  const api = demoAt(old);
+  assert.deepEqual((await api.vote(2)).slots.map(slotLabel), ["월요일 8~10교시", "수요일 8~10교시"]);
+  assert.match((await api.detail(1)).activityPlan, /1~3주차/);
+});
+
+test("enrollment ids stay unique when the clock does not move", async () => {
+  const api = demoAt();
+  await api.startDemo();
+  const first = await api.enroll(4), second = await api.enroll(5);
+  assert.notEqual(first.id, second.id);
+  await api.cancelEnrollment(first.id);
+  assert.deepEqual((await api.enrollments()).items.map(({ proposalId }) => proposalId), [5]);
 });

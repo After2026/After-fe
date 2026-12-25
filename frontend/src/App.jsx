@@ -1,35 +1,43 @@
-import { useState, useEffect, useContext } from "react";
-import { Link, Routes, Route, useLocation, useNavigate, Navigate } from "react-router-dom";
+import { useState, useEffect, useLayoutEffect, useContext, startTransition } from "react";
+import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, Navigate } from "react-router-dom";
 import { service, demoMode } from "./lib/service";
-import { Auth, ErrorBox, Logo, Icon } from "./ui";
+import { pathOf, trail } from "./lib/trail";
+import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
 import { Vote, Results } from "./pages/Voting";
 import { Login, Signup, Welcome } from "./pages/Authentication";
 import { Notifications, NotificationsBell } from "./pages/Notifications";
 import { ConfirmedCourses, Enrollments, Teacher } from "./pages/Management";
-const studentMenu = [
-  { path: "/", icon: "home", label: "수업 제안", mobileLabel: "제안" },
-  {
-    path: "/courses",
-    icon: "book",
-    label: "개설 확정 수업",
-    mobileLabel: "개설 수업",
-  },
-  { path: "/enrollments", icon: "check", label: "수강신청" },
-  { path: "/my", icon: "user", label: "내 활동" },
-];
 
-function StudentNav({ mobile = false }) {
-  const { pathname } = useLocation();
+const menus = {
+  STUDENT: [
+    { path: "/", icon: "poster", label: "수업 제안", mobileLabel: "제안" },
+    { path: "/courses", icon: "calendar", label: "개설 확정 수업", mobileLabel: "개설 수업" },
+    { path: "/enrollments", icon: "check", label: "수강신청" },
+    { path: "/my", icon: "user", label: "내 활동" },
+  ],
+  TEACHER: [
+    { path: "/teacher", icon: "check", label: "제안 접수 · 일정 확정", mobileLabel: "제안 접수" },
+    { path: "/courses", icon: "calendar", label: "개설 확정 수업", mobileLabel: "개설 수업" },
+  ],
+};
+
+function MainNav({ role, mobile = false }) {
+  const { pathname, key } = useLocation();
+  const menu = menus[role] ?? menus.STUDENT;
+  // 제안 상세와 투표 화면은 들어오기 전에 있던 메뉴에 속합니다. 주소로 바로 열었으면 첫 메뉴입니다.
+  const section = !pathname.startsWith("/proposals/")
+    ? pathname
+    : ((pathname !== "/proposals/new" && trail.before(key).map(pathOf).find((path) => path in places)) ||
+      menu[0].path);
   return (
     <nav
       className={mobile ? "bottom-nav" : undefined}
       aria-label={mobile ? "모바일 메뉴" : "주 메뉴"}
     >
-      {studentMenu.map(({ path, icon, label, mobileLabel }) => {
+      {menu.map(({ path, icon, label, mobileLabel }) => {
         const current = pathname === path;
-        const active =
-          current || (path === "/" && pathname.startsWith("/proposals/"));
+        const active = section === path;
         return (
           <Link
             key={path}
@@ -37,7 +45,7 @@ function StudentNav({ mobile = false }) {
             className={active ? "active" : undefined}
             aria-current={current ? "page" : active ? "location" : undefined}
           >
-            {mobile && <Icon name={icon} />}
+            {mobile && <Icon name={icon} size={22} />}
             <span>{mobile ? (mobileLabel ?? label) : label}</span>
           </Link>
         );
@@ -46,31 +54,86 @@ function StudentNav({ mobile = false }) {
   );
 }
 
+function WrongRole({ role }) {
+  useTitle("볼 수 없는 화면");
+  return role === "TEACHER" ? (
+    <Notice
+      art="lock"
+      category="IT"
+      title="선생님만 볼 수 있는 화면이에요"
+      actions={<Link className="button" to="/">수업 제안으로</Link>}
+    >
+      학생은 수업을 제안하고, 관심을 표시하고, 일정에 투표할 수 있어요.
+    </Notice>
+  ) : (
+    <Notice
+      art="lock"
+      category="IT"
+      title="학생만 볼 수 있는 화면이에요"
+      actions={<Link className="button" to="/teacher">제안 접수 화면으로</Link>}
+    >
+      선생님은 제안을 맡아 일정 투표를 열고 수업 시간을 확정할 수 있어요.
+    </Notice>
+  );
+}
+
 function Protected({ children, role }) {
   const { user, loading } = useContext(Auth);
   const location = useLocation();
-  if (loading)
-    return (
-      <p className="empty" role="status">
-        세션을 확인하고 있습니다.
-      </p>
-    );
+  if (loading) return <p className="loading" role="status">불러오는 중…</p>;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
-  if (role && user.role !== role)
-    return <ErrorBox error={role === "TEACHER" ? "학교 선생님만 접근할 수 있습니다." : "학생만 접근할 수 있습니다."} />;
+  if (role && user.role !== role) return <WrongRole role={role} />;
   return children;
 }
+
+// 새 화면은 맨 위에서 열고, 뒤로 가기나 새로고침은 보던 자리에서 엽니다.
+function useScrollPosition() {
+  const { key, pathname, search } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    window.history.scrollRestoration = "manual";
+    const target = trail.visit(type, key, pathname + search);
+    const remember = () => trail.remember(window.scrollY);
+    const stopRestoring = target === null ? null : scrollTo(target);
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", remember);
+      stopRestoring?.();
+    };
+  }, [key]);
+}
+
+// 목록을 다시 받는 동안에는 화면이 짧습니다. 내용이 자라는 대로 다시 맞추고, 그사이 손을 대면 그만둡니다.
+function scrollTo(target) {
+  window.scrollTo(0, target);
+  if (!target) return undefined;
+  const touches = ["wheel", "touchstart", "pointerdown", "keydown"];
+  const observer = new ResizeObserver(() => {
+    window.scrollTo(0, target);
+    if (Math.abs(window.scrollY - target) < 2) stop();
+  });
+  const timer = window.setTimeout(stop, 4000);
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    touches.forEach((name) => window.removeEventListener(name, stop));
+  }
+  touches.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+  observer.observe(document.body);
+  return stop;
+}
+
 export default function App() {
-  const [user, setUser] = useState(null),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(null);
-  const location = useLocation();
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const welcomePage = location.pathname === "/" && !loading && !user;
-  const authPage =
-      welcomePage || ["/login", "/signup"].includes(location.pathname),
-    teacherPage = location.pathname === "/teacher",
-    teacher = user?.role === "TEACHER";
+  const welcomePage = pathname === "/" && !loading && !user;
+  const loginPage = pathname === "/login";
+  const authPage = welcomePage || loginPage || pathname === "/signup";
+  const teacher = user?.role === "TEACHER";
+
   async function reload() {
     setLoading(true);
     try {
@@ -86,14 +149,20 @@ export default function App() {
   useEffect(() => {
     reload();
   }, []);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
+  useScrollPosition();
+
+  // 사용자와 화면을 한 번에 바꿉니다. 따로 바꾸면 로그인 화면이나 권한 안내가 잠깐 스칩니다.
+  function enter(nextUser, to) {
+    navigate(to, { replace: true });
+    startTransition(() => {
+      setUser(nextUser);
+      setError(null);
+    });
+  }
   async function logout() {
     try {
       await service.logout();
-      setUser(null);
-      navigate("/", { replace: true });
+      enter(null, "/");
     } catch (e) {
       setError(e);
     }
@@ -101,63 +170,59 @@ export default function App() {
   async function switchDemo(role) {
     if (!demoMode) return;
     try {
-      if (role === "TEACHER") await service.startTeacherDemo();
-      else await service.startDemo();
-      await reload();
-      navigate(role === "TEACHER" ? "/teacher" : "/", { replace: true });
+      if (role === "TEACHER") enter(await service.startTeacherDemo(), "/teacher");
+      else enter(await service.startDemo(), "/");
     } catch (e) {
       setError(e);
     }
   }
+
   return (
-    <Auth.Provider value={{ user, loading, reload, logout, switchDemo }}>
-      <div
-        className={`app-shell ${authPage ? "auth-shell" : ""} ${teacherPage ? "admin-shell" : ""} ${welcomePage ? "welcome-shell" : ""} ${location.pathname === "/signup" ? "signup-shell" : ""}`}
-      >
-        {!teacherPage && location.pathname !== "/login" && (
+    <Auth.Provider value={{ user, loading, enter, switchDemo }}>
+      <div className={`app-shell ${welcomePage ? "welcome-shell" : ""}`}>
+        <a
+          className="skip-link"
+          href="#main"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("main").focus();
+          }}
+        >
+          본문으로 건너뛰기
+        </a>
+        {!loginPage && (
           <header className="site-header">
             <div className="header-inner">
               <Logo />
-              {!authPage && user && !teacher && <StudentNav />}
-              {!authPage && teacher && (
-                <nav aria-label="주 메뉴">
-                  <Link to="/teacher">제안 접수 · 일정 확정</Link>
-                  <Link to="/courses">개설 확정 수업</Link>
-                </nav>
-              )}
+              {!authPage && user && <MainNav role={user.role} />}
               <div className="account">
-                {!authPage && user && <NotificationsBell />}
                 {!authPage && user ? (
                   <>
+                    <NotificationsBell />
                     <Link className="profile" to={teacher ? "/teacher" : "/my"}>
-                      <span aria-hidden="true">
-                        {user.name?.[0] || <Icon name="user" size={16} />}
-                      </span>
-                      <span className="profile-label">
-                        {user.grade && user.classNumber
-                          ? `${user.grade}학년 ${user.classNumber}반`
-                          : user.name}
-                      </span>
+                      {user.grade && user.classNumber
+                        ? `${user.grade}학년 ${user.classNumber}반`
+                        : user.name}
                     </Link>
-                    <button className="quiet" onClick={logout}>
+                    <button type="button" className="quiet" onClick={logout}>
                       로그아웃
                     </button>
                   </>
                 ) : (
-                  <>
-                    <Link to="/login">로그인</Link>
-                    {location.pathname !== "/signup" && (
-                      <Link className="button" to="/signup">
-                        회원가입
-                      </Link>
-                    )}
-                  </>
+                  !loading && (
+                    <>
+                      <Link to="/login">로그인</Link>
+                      {pathname !== "/signup" && (
+                        <Link className="button" to="/signup">회원가입</Link>
+                      )}
+                    </>
+                  )
                 )}
               </div>
             </div>
           </header>
         )}
-        <main className={authPage ? "auth-main" : ""}>
+        <main id="main" tabIndex={-1} className={loginPage ? "login-main" : undefined}>
           {error && <ErrorBox error={error} retry={reload} />}
           <Routes>
             <Route
@@ -175,116 +240,40 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/guide" element={<Guide />} />
-            <Route
-              path="/notifications"
-              element={
-                <Protected>
-                  <Notifications />
-                </Protected>
-              }
-            />
-            <Route
-              path="/my"
-              element={
-                <Protected role="STUDENT">
-                  <My />
-                </Protected>
-              }
-            />
+            <Route path="/notifications" element={<Protected><Notifications /></Protected>} />
+            <Route path="/my" element={<Protected role="STUDENT"><My /></Protected>} />
             <Route path="/votes" element={<Navigate to="/my" replace />} />
-            <Route
-              path="/courses"
-              element={
-                <Protected>
-                  <ConfirmedCourses />
-                </Protected>
-              }
-            />
-            <Route
-              path="/enrollments"
-              element={
-                <Protected>
-                  <Enrollments />
-                </Protected>
-              }
-            />
-            <Route
-              path="/teacher"
-              element={
-                <Protected role="TEACHER">
-                  <Teacher />
-                </Protected>
-              }
-            />
+            <Route path="/courses" element={<Protected><ConfirmedCourses /></Protected>} />
+            <Route path="/enrollments" element={<Protected role="STUDENT"><Enrollments /></Protected>} />
+            <Route path="/teacher" element={<Protected role="TEACHER"><Teacher /></Protected>} />
             <Route path="/admin" element={<Navigate to="/teacher" replace />} />
-            <Route
-              path="/proposals/new"
-              element={
-                <Protected role="STUDENT">
-                  <NewProposal />
-                </Protected>
-              }
-            />
-            <Route
-              path="/proposals/:id"
-              element={
-                <Protected>
-                  <Detail />
-                </Protected>
-              }
-            />
-            <Route
-              path="/proposals/:id/edit"
-              element={
-                <Protected role="STUDENT">
-                  <EditProposal />
-                </Protected>
-              }
-            />
-            <Route
-              path="/proposals/:id/vote"
-              element={
-                <Protected role="STUDENT">
-                  <Vote />
-                </Protected>
-              }
-            />
-            <Route
-              path="/proposals/:id/result"
-              element={
-                <Protected>
-                  <Results />
-                </Protected>
-              }
-            />
-            <Route
-              path="*"
-              element={
-                <section className="empty">
-                  <h1>페이지를 찾을 수 없어요</h1>
-                  <Link className="button" to="/">수업 제안으로</Link>
-                </section>
-              }
-            />
+            <Route path="/proposals/new" element={<Protected role="STUDENT"><NewProposal /></Protected>} />
+            <Route path="/proposals/:id" element={<Protected><Detail /></Protected>} />
+            <Route path="/proposals/:id/edit" element={<Protected role="STUDENT"><EditProposal /></Protected>} />
+            <Route path="/proposals/:id/vote" element={<Protected role="STUDENT"><Vote /></Protected>} />
+            <Route path="/proposals/:id/result" element={<Protected><Results /></Protected>} />
+            <Route path="*" element={<NotFound title="페이지를 찾을 수 없어요" />} />
           </Routes>
         </main>
-        {!authPage && !teacherPage && user && (
-          <>
-            {!teacher && <StudentNav mobile />}
-            <footer>
-              <span>
-                {demoMode
-                  ? "체험 모드 · 응답은 이 브라우저에 저장됩니다."
-                  : "우리가 만드는 방과후"}
-              </span>
-              <Link to="/guide">이용 안내</Link>
-              {demoMode && user.role === "STUDENT" && (
-                <button className="quiet" onClick={() => switchDemo("TEACHER")}>
-                  선생님 화면 체험
-                </button>
-              )}
-            </footer>
-          </>
+        {!authPage && user && <MainNav role={user.role} mobile />}
+        {!loginPage && !loading && (
+          <footer>
+            <span>
+              {demoMode && user
+                ? "체험 모드 · 응답은 이 브라우저에만 저장돼요"
+                : "After · 우리가 만드는 방과후"}
+            </span>
+            <Link to="/guide">이용 안내</Link>
+            {demoMode && user && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => switchDemo(teacher ? "STUDENT" : "TEACHER")}
+              >
+                {teacher ? "학생 화면 체험" : "선생님 화면 체험"}
+              </button>
+            )}
+          </footer>
         )}
       </div>
     </Auth.Provider>

@@ -36,8 +36,12 @@ const outdatedCourseTimes = [
 ];
 const backendCourseDescription =
   "서버와 데이터베이스의 기초를 배우고, 간단한 웹 API를 직접 만들어 봐요.";
-// 제목과 어긋나 있던 예시 수업의 분류와 설명
+// 예시 수업에 다시 쓴 분류와 설명. 예전에 저장된 예시에도 적용합니다.
 const sampleCorrections = {
+  1: {
+    description:
+      "파이썬 기초 문법부터 시작해서, 우리 반 디스코드에서 쓸 봇을 직접 만들어요.",
+  },
   2: {
     category: "CAREER",
     description:
@@ -48,127 +52,139 @@ const sampleCorrections = {
     description:
       "파트를 나눠 반주 없이 노래해요. 발성부터 배우고 마지막 시간에 함께 발표해요.",
   },
+  5: { description: "모델링 기초를 배우고 나만의 생활용품을 직접 만들어요." },
+  6: { description: "안전한 실험으로 화학의 기초 원리를 알아봐요." },
 };
 const outdatedSampleDescriptions = [
+  "기초 문법부터 웹 서비스 제작까지, 함께 배우며 작은 프로젝트를 완성해요.",
+  "모델링 기초를 배우고 나만의 생활용품을 제작하는 수업입니다.",
+  "안전한 실험을 통해 화학의 기초 원리를 탐구합니다.",
   "기본기 훈련과 팀 경기를 통해 농구를 즐겨요. 초보자도 환영합니다.",
   "좋아하는 영화 장면으로 실생활 영어 표현을 배우고 대화해요.",
 ];
+const sampleActivityPlans = {
+  1: "1~3주차: 파이썬 기초 문법\n4~6주차: 디스코드 봇에 명령어 붙이기\n7~8주차: 내가 만든 봇 발표하기",
+  2: "1주차: 포트폴리오 구성 살펴보기\n2~4주차: 한 명씩 리뷰받고 고치기\n5주차: 고친 포트폴리오 발표하기",
+  3: "1~2주차: 호흡과 발성\n3~6주차: 파트를 나눠 연습하기\n7~8주차: 함께 부르고 발표하기",
+  4: "1~3주차: 서버와 데이터베이스 기초\n4~6주차: 간단한 웹 API 만들기\n7~8주차: 만든 API로 작은 서비스 완성하기",
+  5: "1~2주차: 모델링 프로그램 익히기\n3~5주차: 생활용품 설계하기\n6~8주차: 출력하고 다듬기",
+  6: "1~2주차: 실험실 안전과 도구\n3~6주차: 산과 염기, 산화와 환원 실험\n7~8주차: 주제를 정해 실험 설계하기",
+  7: "1~2주차: 원서 고르고 읽는 법 익히기\n3~6주차: 한 장씩 읽고 이야기 나누기\n7~8주차: 좋아하는 대목 소개하기",
+  8: "1~2주차: 궁금한 점 정하고 설문 만들기\n3~5주차: 데이터 모으고 정리하기\n6~8주차: 그래프로 발표하기",
+};
 export const availability = {
   AVAILABLE: "가능",
   ADJUSTABLE: "조정 가능",
   UNAVAILABLE: "불가능",
 };
-const deadline = () => new Date(Date.now() + 7 * 86400000).toISOString();
+// 며칠 뒤 오후 6시(한국 시간)
+function deadline(days) {
+  const day = new Date(Date.now() + (days * 24 + 9) * 3600000).toISOString().slice(0, 10);
+  return new Date(`${day}T18:00:00+09:00`).toISOString();
+}
 export function seed() {
+  const proposals = [
+    {
+      id: 1,
+      title: "파이썬으로 디스코드 봇 만들기",
+      category: "IT",
+      ...sampleCorrections[1],
+      targetGrades: [1, 2, 3],
+      status: "SURVEYING",
+      interestCount: 18,
+      threshold: 25,
+      capacity: 25,
+      surveyDeadline: deadline(5),
+      proposerName: "김하늘",
+    },
+    {
+      id: 2,
+      title: "현직 개발자와 포트폴리오 리뷰",
+      ...sampleCorrections[2],
+      targetGrades: [1, 2, 3],
+      status: "VOTING",
+      interestCount: 32,
+      threshold: 20,
+      voteDeadline: deadline(7),
+      proposerName: "이도윤",
+      slots: schoolTimeSlots.map((slot) => ({ ...slot })),
+    },
+    {
+      id: 3,
+      title: "아카펠라 발성 앙상블",
+      ...sampleCorrections[3],
+      targetGrades: [1, 2],
+      status: "SURVEYING",
+      interestCount: 12,
+      threshold: 20,
+      surveyDeadline: deadline(9),
+      proposerName: "박서연",
+    },
+    {
+      id: 4,
+      title: "백엔드 입문 과정",
+      category: "IT",
+      description: backendCourseDescription,
+      ...sampleCourseDetails[4],
+      targetGrades: [1, 2, 3],
+      status: "ENROLLING",
+      interestCount: 28,
+      threshold: 20,
+      proposerName: "정지우",
+    },
+    {
+      id: 5,
+      title: "3D 프린팅으로 생활용품 만들기",
+      category: "IT",
+      ...sampleCorrections[5],
+      ...sampleCourseDetails[5],
+      targetGrades: [1, 2],
+      status: "ENROLLING",
+      interestCount: 15,
+      threshold: 20,
+      proposerName: "이민준",
+    },
+    {
+      id: 6,
+      title: "실험으로 배우는 화학 1",
+      category: "SUBJECT",
+      ...sampleCorrections[6],
+      ...sampleCourseDetails[6],
+      targetGrades: [1, 2, 3],
+      status: "CONFIRMED",
+      interestCount: 9,
+      threshold: 15,
+      proposerName: "박지민",
+    },
+    {
+      id: 7,
+      title: "영어 원서로 읽는 과학 탐험",
+      category: "SUBJECT",
+      description: "흥미로운 과학 이야기를 영어 원서로 함께 읽어요.",
+      targetGrades: [1, 2],
+      status: "SURVEYING",
+      interestCount: 4,
+      threshold: 20,
+      surveyDeadline: deadline(12),
+      proposerName: "김도현",
+    },
+    {
+      id: 8,
+      title: "생활 속 데이터를 읽는 법",
+      category: "IT",
+      description: "학교생활에서 궁금한 점을 정하고, 모은 데이터를 그래프로 표현해요.",
+      targetGrades: [1, 2, 3],
+      status: "SUBMITTED",
+      interestCount: 0,
+      instructorType: "INTERNAL",
+      proposerName: "이하은",
+    },
+  ];
   return {
-    proposals: [
-      {
-        id: 1,
-        title: "파이썬으로 디스코드 봇 만들기",
-        category: "IT",
-        description:
-          "기초 문법부터 웹 서비스 제작까지, 함께 배우며 작은 프로젝트를 완성해요.",
-        targetGrades: [1, 2, 3],
-        status: "SURVEYING",
-        interestCount: 18,
-        threshold: 25,
-        surveyDeadline: deadline(),
-        proposerName: "김하늘",
-        icon: "⌘",
-      },
-      {
-        id: 2,
-        title: "현직 개발자와 포트폴리오 리뷰",
-        ...sampleCorrections[2],
-        targetGrades: [1, 2, 3],
-        status: "VOTING",
-        interestCount: 32,
-        threshold: 20,
-        voteDeadline: deadline(),
-        proposerName: "이도윤",
-        icon: "◉",
-        slots: [
-          { id: 1, day: "월요일", period: 8 },
-          { id: 2, day: "수요일", period: 8 },
-        ],
-      },
-      {
-        id: 3,
-        title: "아카펠라 발성 앙상블",
-        ...sampleCorrections[3],
-        targetGrades: [1, 2],
-        status: "SURVEYING",
-        interestCount: 12,
-        threshold: 20,
-        surveyDeadline: deadline(),
-        proposerName: "박서연",
-        icon: "▶",
-      },
-      {
-        id: 4,
-        title: "백엔드 입문 과정",
-        category: "IT",
-        description: backendCourseDescription,
-        ...sampleCourseDetails[4],
-        targetGrades: [1, 2, 3],
-        status: "ENROLLING",
-        interestCount: 28,
-        threshold: 20,
-        proposerName: "정지우",
-        icon: "✳",
-      },
-      {
-        id: 5,
-        title: "3D 프린팅으로 생활용품 만들기",
-        category: "IT",
-        description:
-          "모델링 기초를 배우고 나만의 생활용품을 제작하는 수업입니다.",
-        ...sampleCourseDetails[5],
-        targetGrades: [1, 2],
-        status: "ENROLLING",
-        interestCount: 15,
-        threshold: 20,
-        proposerName: "이민준",
-        icon: "⌘",
-      },
-      {
-        id: 6,
-        title: "실험으로 배우는 화학 1",
-        category: "SUBJECT",
-        description: "안전한 실험을 통해 화학의 기초 원리를 탐구합니다.",
-        ...sampleCourseDetails[6],
-        targetGrades: [2, 3],
-        status: "CONFIRMED",
-        interestCount: 9,
-        threshold: 15,
-        proposerName: "박지민",
-        icon: "▤",
-      },
-      {
-        id: 7,
-        title: "영어 원서로 읽는 과학 탐험",
-        category: "SUBJECT",
-        description: "흥미로운 과학 이야기를 영어 원서로 함께 읽어요.",
-        targetGrades: [1, 2],
-        status: "SURVEYING",
-        interestCount: 4,
-        threshold: 20,
-        surveyDeadline: deadline(),
-        proposerName: "김도현",
-        icon: "▤",
-      },
-      {
-        id: 8,
-        title: "생활 속 데이터를 읽는 법",
-        category: "IT",
-        description: "학교생활에서 궁금한 점을 정하고, 모은 데이터를 그래프로 표현해요.",
-        targetGrades: [1, 2, 3],
-        status: "SUBMITTED",
-        interestCount: 0,
-        instructorType: "INTERNAL",
-        proposerName: "이하은",
-      },
-    ],
+    proposals: proposals.map((proposal) => ({
+      ...proposal,
+      activityPlan: sampleActivityPlans[proposal.id],
+    })),
     interests: { 2: { intentLevel: 2, comment: "" } },
     votes: {},
     interestCountsExcludeProposer: true,
@@ -181,7 +197,7 @@ export function createDemo(
 ) {
   function requireEnrollmentOpen() {
     if (!isEnrollmentOpen(enrollmentWindow, now())) {
-      throw new Error("수강신청 기간에만 신청하거나 취소할 수 있습니다.");
+      throw new Error("수강신청 기간에만 신청하거나 취소할 수 있어요.");
     }
   }
 
@@ -202,6 +218,10 @@ export function createDemo(
         }
         if (proposal.id === 4 && proposal.title === "백엔드 입문 과정") {
           proposal.category = "IT";
+        }
+        if (proposal.id === 1) proposal.capacity ??= 25;
+        if (sampleActivityPlans[proposal.id]) {
+          proposal.activityPlan ??= sampleActivityPlans[proposal.id];
         }
         const details = sampleCourseDetails[proposal.id];
         if (!details) continue;
@@ -228,10 +248,15 @@ export function createDemo(
           s.votes[2] = s.votes[2].filter(({ slotId }) => slotId !== 3);
         }
       }
+      for (const slot of samplePoll?.slots ?? []) {
+        if (!slot.label) {
+          Object.assign(slot, schoolTimeSlots.find(({ id, day }) => id === slot.id && day === slot.day));
+        }
+      }
       return s;
     } catch {
       throw new Error(
-        "체험 데이터를 읽지 못했습니다. 브라우저 저장 공간을 확인해 주세요.",
+        "체험 데이터를 읽지 못했어요. 브라우저 저장 공간을 확인해 주세요.",
       );
     }
   }
@@ -245,7 +270,7 @@ export function createDemo(
       (p) => p.id === Number(id) && (includeWithdrawn || !p.withdrawnByAuthor),
     );
     if (!p) {
-      const error = new Error("제안을 찾을 수 없습니다.");
+      const error = new Error("제안을 찾을 수 없어요.");
       error.status = 404;
       throw error;
     }
@@ -270,7 +295,7 @@ export function createDemo(
   function requireUser() {
     const current = currentUser();
     if (!current) {
-      const error = new Error("로그인이 필요합니다.");
+      const error = new Error("로그인이 필요해요.");
       error.status = 401;
       throw error;
     }
@@ -280,7 +305,7 @@ export function createDemo(
   function requireRole(role) {
     const current = requireUser();
     if (current.role !== role) {
-      const error = new Error("이 작업을 수행할 권한이 없습니다.");
+      const error = new Error("이 작업을 할 권한이 없어요.");
       error.status = 403;
       throw error;
     }
@@ -303,7 +328,7 @@ export function createDemo(
 
   function requireProposalOwner(proposal) {
     if (isStudentProposal(proposal)) return;
-    const error = new Error("제안자만 처리할 수 있습니다.");
+    const error = new Error("제안한 학생만 할 수 있어요.");
     error.status = 403;
     throw error;
   }
@@ -350,9 +375,9 @@ export function createDemo(
           id: `course-open-${p.id}`,
           proposalId: p.id,
           title: s.interests[p.id]
-            ? "관심 수업이 개설되었습니다"
-            : "수업 개설이 확정되었습니다",
-          message: `${p.title} 수업이 개설되었습니다. 수강신청 상태를 확인해 주세요.`,
+            ? "관심 수업이 개설됐어요"
+            : "수업 개설이 확정됐어요",
+          message: `‘${p.title}’ 수업이 개설됐어요. 수강신청 일정을 확인해 주세요.`,
           read: false,
           createdAt: new Date(now()).toISOString(),
         });
@@ -391,7 +416,7 @@ export function createDemo(
     usernameCheck: async (username) => ({ available: username !== "junho07" }),
     signup: async () => {
       throw new Error(
-        "체험 모드에서는 가입 신청을 서버에 전송하지 않습니다. 실제 API 모드에서 이용해 주세요.",
+        "체험 모드에서는 가입 신청을 보내지 않아요.",
       );
     },
     courses: async () => {
@@ -409,7 +434,8 @@ export function createDemo(
               ...p,
               capacity,
               enrollmentCount,
-              canEnroll: open && enrollmentCount < capacity,
+              canEnroll:
+                open && enrollmentCount < capacity && p.targetGrades.includes(user.grade),
               enrollmentDeadline: enrollmentWindow
                 ? new Date(enrollmentWindow.endsAt).toISOString()
                 : p.enrollmentDeadline,
@@ -423,27 +449,29 @@ export function createDemo(
       const s = load(),
         p = find(s, proposalId);
       if (!confirmedCourseStatuses.includes(p.status))
-        throw new Error("수강신청 가능한 수업이 아닙니다.");
+        throw new Error("지금 신청할 수 있는 수업이 아니에요.");
+      if (!p.targetGrades.includes(user.grade))
+        throw new Error("수업 대상 학년만 신청할 수 있어요.");
       s.enrollments ||= [];
       if (
         (p.enrollmentCount ?? 9) +
           s.enrollments.filter((e) => e.proposalId === p.id).length >=
         (p.capacity || 20)
       )
-        throw new Error("정원이 마감되었습니다.");
+        throw new Error("정원이 마감됐어요.");
       if (s.enrollments.some((e) => e.proposalId === Number(proposalId)))
-        throw new Error("이미 신청한 수업입니다.");
+        throw new Error("이미 신청한 수업이에요.");
       if (s.enrollments.length >= 2)
-        throw new Error("최대 2개 수업까지 신청할 수 있습니다.");
+        throw new Error("수업은 2개까지 신청할 수 있어요.");
       if (
         p.courseTime &&
         s.enrollments.some(
           (e) => s.proposals.find((course) => course.id === e.proposalId)?.courseTime === p.courseTime,
         )
       )
-        throw new Error("같은 시간에 신청한 수업이 있습니다.");
+        throw new Error("같은 시간에 신청한 수업이 있어요.");
       const enrollment = {
-        id: Date.now(),
+        id: Math.max(0, ...s.enrollments.map((e) => e.id)) + 1,
         proposalId: Number(proposalId),
         title: p.title,
       };
@@ -476,10 +504,10 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (p.status !== "SUBMITTED" && !(p.status === "SURVEYING" && p.awaitingTeacher))
-        throw new Error("접수 대기 중인 제안만 수락할 수 있습니다.");
+        throw new Error("접수를 기다리는 제안만 맡을 수 있어요.");
       const deadline = Date.parse(voteEndAt);
       if (!Number.isFinite(deadline) || deadline <= now())
-        throw new Error("일정 투표 마감은 현재보다 늦어야 합니다.");
+        throw new Error("투표 마감은 지금보다 늦어야 해요.");
       if (
         !Array.isArray(timeSlotIds) ||
         !timeSlotIds.length ||
@@ -509,13 +537,13 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (p.responsibleTeacherId !== current.id) {
-        const error = new Error("제안을 수락한 담당 선생님만 투표를 마감할 수 있습니다.");
+        const error = new Error("담당 선생님만 투표를 마감할 수 있어요.");
         error.status = 403;
         throw error;
       }
       const stamp = now();
       if (p.status !== "VOTING" || !(Date.parse(p.voteDeadline) > stamp)) {
-        throw new Error("이미 마감된 투표입니다.");
+        throw new Error("이미 마감된 투표예요.");
       }
       const deadline = new Date(stamp).toISOString();
       p.status = "REVIEWING";
@@ -528,7 +556,7 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (p.responsibleTeacherId !== current.id) {
-        const error = new Error("제안을 수락한 담당 교사만 수업을 확정할 수 있습니다.");
+        const error = new Error("담당 선생님만 수업을 확정할 수 있어요.");
         error.status = 403;
         throw error;
       }
@@ -536,7 +564,7 @@ export function createDemo(
         !["VOTING", "REVIEWING"].includes(p.status) ||
         !(Date.parse(p.voteDeadline) <= now())
       )
-        throw new Error("일정 투표 마감 후에 수업을 확정할 수 있습니다.");
+        throw new Error("투표가 끝난 뒤에 수업을 확정할 수 있어요.");
       const slot = p.slots.find((candidate) => candidate.id === timeSlotId);
       if (!slot) throw new Error("투표에 사용된 일정 후보를 선택해 주세요.");
       Object.assign(p, {
@@ -610,7 +638,7 @@ export function createDemo(
     },
     me: async () => requireUser(),
     login: async () => {
-      throw new Error("실제 로그인은 API 모드에서 이용해 주세요.");
+      throw new Error("지금은 체험 모드라 로그인할 수 없어요. 아래에서 학생이나 선생님 화면을 골라 둘러보세요.");
     },
     logout: async () => {
       session.setItem(SESSION_KEY, "");
@@ -665,7 +693,6 @@ export function createDemo(
         ...(publishForSurvey ? {} : { threshold: 20 }),
         proposerId: user.id,
         proposerName: user.name,
-        icon: "✦",
       };
       s.proposals.push(p);
       save(s);
@@ -676,7 +703,7 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (!isStudentProposal(p) || p.status !== "DRAFT")
-        throw new Error("본인이 작성한 임시저장 제안만 제출할 수 있습니다.");
+        throw new Error("내가 작성 중인 제안만 제출할 수 있어요.");
       p.status = "SUBMITTED";
       delete p.threshold;
       delete p.surveyDeadline;
@@ -689,7 +716,7 @@ export function createDemo(
         p = find(s, id);
       requireProposalOwner(p);
       if (!editableProposal(p)) {
-        const error = new Error("일정 투표가 열리기 전까지만 제안을 수정할 수 있습니다.");
+        const error = new Error("일정 투표가 열리기 전까지만 수정할 수 있어요.");
         error.status = 422;
         throw error;
       }
@@ -712,7 +739,7 @@ export function createDemo(
       requireProposalOwner(p);
       if (p.withdrawnByAuthor) return { id: p.id, status: p.status };
       if (!editableProposal(p) && (p.status !== "REJECTED" || p.voteEndAt || p.voteDeadline)) {
-        const error = new Error("일정 투표가 열리기 전까지만 제안을 삭제할 수 있습니다.");
+        const error = new Error("일정 투표가 열리기 전까지만 삭제할 수 있어요.");
         error.status = 422;
         throw error;
       }
@@ -726,7 +753,7 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (isStudentProposal(p)) {
-        const error = new Error("내가 올린 제안에는 관심을 표시할 수 없습니다.");
+        const error = new Error("내가 올린 제안에는 관심을 표시할 수 없어요.");
         error.status = 403;
         throw error;
       }
@@ -746,7 +773,7 @@ export function createDemo(
       const s = load(),
         p = find(s, id);
       if (!surveyOpen(p))
-        throw new Error("수요조사 기간에만 취소할 수 있습니다.");
+        throw new Error("수요조사 기간에만 취소할 수 있어요.");
       if (s.interests[id]) {
         delete s.interests[id];
         if (!isStudentProposal(p)) p.interestCount--;
