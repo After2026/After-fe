@@ -19,10 +19,14 @@
 | GET /users/me | `{id,name,grade,role,status}` |
 | POST /auth/login | `{username,password,rememberMe}` → 쿠키 발급 |
 | GET /auth/signup-codes/{code} | `{targetRole,targetGrade}`. 선생님 번호면 학번·학년·반을 묻지 않습니다. |
-| POST /auth/signup | `{signupCode,username,password,passwordConfirm,name,studentNo,grade,classNo,email,termsAgreed,privacyAgreed,notifyAgreed}` → 승인대기 접수. 선생님은 `studentNo,grade,classNo`를 보내지 않습니다. 서버는 모르는 필드를 거절합니다. |
+| POST /auth/signup | `{signupCode,username,password,passwordConfirm,name,studentNo,grade,classNo,email,termsAgreed,privacyAgreed,notifyAgreed}` → `{id,status}`. 학생은 `ACTIVE`, 선생님은 `PENDING`(승인 대기)입니다. 선생님은 `studentNo,grade,classNo`를 보내지 않습니다. 서버는 모르는 필드를 거절합니다. |
 | GET /admin/users?status=PENDING | 승인 대기 목록 |
 | POST /admin/users/bulk-approve | `{userIds}` |
 | POST /admin/users/{id}/reject | `{reason}` |
+| GET /admin/users?q= | 계정 찾기 (이름·아이디·학번) |
+| PATCH /admin/users/{id}/status | `{status:"ACTIVE"\|"SUSPENDED",reason}` |
+| POST /admin/users/{id}/password-reset | `{temporaryPassword}`. 이 비밀번호로 로그인하면 `mustChangePassword:true`가 오고, 새 비밀번호를 정해야 다른 API를 쓸 수 있습니다. |
+| PATCH /users/me/password | `{currentPassword,newPassword,passwordConfirm}` → 모든 기기에서 로그아웃 |
 | GET·POST /admin/signup-codes | 목록 · `{targetRole,targetGrade,maxUses,expiresAt}` (SUPER_ADMIN) |
 | POST /admin/signup-codes/{id}/revoke | 본문 없음 |
 | POST /auth/logout | 본문 없음 |

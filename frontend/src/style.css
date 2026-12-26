@@ -433,13 +433,17 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .activity-row small { display: block; color: var(--ink-2); }
 @media (hover: hover) { a.activity-row:hover h3, .activity-row h3 a:hover { color: var(--blue); } }
 .admin-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 24px; }
-.admin-layout .panel + .panel { margin-top: 0; }
+.admin-layout > .panel { margin-top: 0; }
+.admin-main { min-width: 0; }
 .admin-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .admin-heading h2 { flex: 1; }
 .admin-layout .success { margin-bottom: 16px; }
 .applicants li { display: flex; align-items: center; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
 .applicants li:last-child { padding-bottom: 0; }
 .applicants li > div { flex: 1; min-width: 0; margin-right: 8px; }
+.admin-heading .inline-input input { width: 200px; }
+.stopped { margin-left: 8px; color: var(--red); font-size: 14px; }
+.temporary-password { margin-top: 16px; padding: 16px 20px; border-radius: var(--radius); background: var(--shade); font-size: 20px; font-weight: 700; overflow-wrap: anywhere; user-select: all; }
 .applicants small { color: var(--ink-2); overflow-wrap: anywhere; }
 .code-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .signup-codes { display: grid; gap: 8px; }
@@ -598,6 +602,10 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 }
 
 @media (max-width: 700px) {
+  .applicants li { flex-wrap: wrap; }
+  .applicants li > div { flex: 1 0 100%; margin-right: 0; }
+  .admin-heading .inline-input { flex: 1 0 100%; }
+  .admin-heading .inline-input input { width: 100%; }
   h1 { font-size: 28px; }
   main { padding: 24px 16px 40px; }
   .panel { padding: 20px; }

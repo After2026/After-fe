@@ -59,9 +59,10 @@ function normalizeNotification(notification) {
 
 const hangul = /[가-힣]/;
 const messagesByCode = {
-  ACCOUNT_PENDING: "아직 가입 승인 전이에요. 담당 선생님이 확인하면 로그인할 수 있어요.",
-  ACCOUNT_REJECTED: "가입 신청이 거절됐어요. 담당 선생님에게 문의해 주세요.",
-  ACCOUNT_SUSPENDED: "이용이 정지된 계정이에요. 담당 선생님에게 문의해 주세요.",
+  ACCOUNT_PENDING: "아직 가입 승인 전이에요. 학교 관리자가 확인하면 로그인할 수 있어요.",
+  ACCOUNT_REJECTED: "가입 신청이 거절됐어요. 학교 관리자에게 문의해 주세요.",
+  PASSWORD_CHANGE_REQUIRED: "새 비밀번호를 먼저 정해 주세요.",
+  ACCOUNT_SUSPENDED: "이용이 정지된 계정이에요. 학교 관리자에게 문의해 주세요.",
   INVALID_SIGNUP_CODE: "인증번호가 맞지 않거나 기간이 지났어요.",
   CAPACITY_FULL: "정원이 다 찼어요.",
   TIME_CONFLICT: "같은 시간에 이미 신청한 수업이 있어요.",
@@ -198,6 +199,20 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
     pendingUsers: () => requestAll("/admin/users?status=PENDING"),
     approveUsers: (userIds) =>
       request("/admin/users/bulk-approve", { method: "POST", body: { userIds } }),
+    // 승인 대기가 아닌 학생·선생님 계정. 이름, 아이디, 학번으로 찾습니다.
+    accounts: async (q) => {
+      const { items } = await requestAll(`/admin/users?${new URLSearchParams(q ? { q } : {})}`);
+      return {
+        items: items.filter(
+          ({ role, status }) =>
+            ["STUDENT", "TEACHER"].includes(role) && ["ACTIVE", "SUSPENDED"].includes(status),
+        ),
+      };
+    },
+    setUserStatus: (id, status, reason) =>
+      request(`/admin/users/${id}/status`, { method: "PATCH", body: { status, reason } }),
+    resetPassword: (id) => request(`/admin/users/${id}/password-reset`, { method: "POST" }),
+    changePassword: (body) => request("/users/me/password", { method: "PATCH", body }),
     rejectUser: (id, reason) =>
       request(`/admin/users/${id}/reject`, { method: "POST", body: { reason } }),
     signupCodes: () => requestAll("/admin/signup-codes"),

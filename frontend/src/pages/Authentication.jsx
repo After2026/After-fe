@@ -91,17 +91,23 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const [recovery, setRecovery] = useState(false);
+  const [temporary, setTemporary] = useState(null);
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
     try {
-      await service.login({
+      const account = {
         username: f.get("username"),
         password: f.get("password"),
         rememberMe: f.has("rememberMe"),
-      });
+      };
+      const result = await service.login(account);
+      if (result?.mustChangePassword) {
+        setTemporary(account);
+        return;
+      }
       enter(await service.me(), destination);
     } catch (e) {
       setError(e);
@@ -124,7 +130,12 @@ export function Login() {
         <PosterWall count={3} />
       </section>
       <section className="login-form">
-        <div>
+        {temporary ? (
+          <NewPassword
+            account={temporary}
+            onDone={async () => enter(await service.me(), destination)}
+          />
+        ) : <div>
           <h2>로그인</h2>
           <form className="stack" onSubmit={submit}>
             <label className="field">
@@ -182,7 +193,7 @@ export function Login() {
           <div role="status">
             {recovery && (
               <p className="muted">
-                학교 계정 비밀번호는 담당 선생님에게 재설정을 요청해 주세요.
+                학교 관리자에게 말하면 임시 비밀번호를 받을 수 있어요.
               </p>
             )}
           </div>
@@ -197,18 +208,71 @@ export function Login() {
               </button>
             </div>
           )}
-        </div>
+        </div>}
       </section>
     </div>
   );
 }
 
-const signupSteps = ["정보 입력 · 약관 동의", "선생님 확인", "로그인"];
+const signupSteps = {
+  STUDENT: ["정보 입력 · 약관 동의", "바로 시작"],
+  TEACHER: ["정보 입력 · 약관 동의", "학교 관리자 확인", "로그인"],
+};
+
+// 관리자가 준 임시 비밀번호로 로그인하면 새 비밀번호부터 정합니다.
+function NewPassword({ account, onDone }) {
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const newPassword = f.get("password");
+    if (newPassword !== f.get("confirm")) {
+      setError(new Error("비밀번호가 서로 달라요. 다시 확인해 주세요."));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await service.changePassword({
+        currentPassword: account.password,
+        newPassword,
+        passwordConfirm: newPassword,
+      });
+      await service.login({ ...account, password: newPassword });
+      await onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      <h2>새 비밀번호 정하기</h2>
+      <form className="stack" onSubmit={submit}>
+        <p className="muted">임시 비밀번호로 로그인했어요. 앞으로 쓸 비밀번호를 정해 주세요.</p>
+        <label className="field">
+          새 비밀번호
+          <input name="password" type="password" required minLength={8} autoFocus autoComplete="new-password" placeholder="영문·숫자 섞어 8자 이상" />
+        </label>
+        <label className="field">
+          새 비밀번호 확인
+          <input name="confirm" type="password" required minLength={8} autoComplete="new-password" placeholder="한 번 더 입력" />
+        </label>
+        {error && <ErrorBox error={error} />}
+        <button className="block" disabled={busy}>{busy ? "바꾸는 중…" : "바꾸고 시작하기"}</button>
+      </form>
+    </div>
+  );
+}
 
 export function Signup() {
   useTitle("회원가입");
+  const { enter } = useContext(Auth);
   const [error, setError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [joined, setJoined] = useState(false);
   const [busy, setBusy] = useState(false);
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -256,7 +320,7 @@ export function Signup() {
     }
     setBusy(true);
     try {
-      await service.signup({
+      const created = await service.signup({
         signupCode: f.get("signupCode"),
         username: f.get("username"),
         password: f.get("password"),
@@ -274,6 +338,16 @@ export function Signup() {
         privacyAgreed: privacy,
         notifyAgreed: optional,
       });
+      if (created.status === "ACTIVE") {
+        // 가입은 이미 끝났습니다. 로그인만 막히면(접속이 몰릴 때) 실패로 보이지 않게 로그인 화면으로 안내합니다.
+        try {
+          await service.login({ username: f.get("username"), password: f.get("password"), rememberMe: false });
+          enter(await service.me(), "/");
+          return;
+        } catch {
+          setJoined(true);
+        }
+      }
       setSubmitted(true);
       window.scrollTo(0, 0);
     } catch (e) {
@@ -288,7 +362,7 @@ export function Signup() {
       <aside>
         <h1>회원가입</h1>
         <ol className="timeline">
-          {signupSteps.map((label, index) => (
+          {signupSteps[teacher ? "TEACHER" : "STUDENT"].map((label, index) => (
             <li
               key={label}
               className={index < step ? "done" : undefined}
@@ -299,13 +373,19 @@ export function Signup() {
           ))}
         </ol>
         <p className="muted">
-          관리 선생님이 이름과 학번을 확인하면 로그인할 수 있어요. 한 사람이 계정 하나만 만들 수 있어요.
+          {teacher
+            ? "선생님은 학교 관리자가 확인하면 로그인할 수 있어요."
+            : "학생은 가입하면 바로 쓸 수 있어요. 학번 하나로 계정 하나만 만들 수 있으니 내 학번을 정확히 넣어 주세요."}
         </p>
       </aside>
       {submitted ? (
         <section className="panel stack" role="status">
-          <h2>가입 신청을 보냈어요</h2>
-          <p>담당 선생님이 확인하면 로그인할 수 있어요.</p>
+          <h2>{joined ? "가입이 끝났어요" : "가입 신청을 보냈어요"}</h2>
+          <p>
+            {joined
+              ? "지금 접속이 몰려 자동으로 로그인하지 못했어요. 잠시 뒤 로그인해 주세요."
+              : "학교 관리자가 확인하면 로그인할 수 있어요."}
+          </p>
           <div>
             <Link className="button" to="/login">로그인 화면으로</Link>
           </div>
@@ -484,7 +564,7 @@ export function Signup() {
           <div className="form-actions">
             <Link className="button quiet" to="/login">취소</Link>
             <button disabled={busy || demoMode}>
-              {demoMode ? "체험 모드에서는 신청할 수 없어요" : busy ? "보내는 중…" : "가입 신청하기"}
+              {demoMode ? "체험 모드에서는 신청할 수 없어요" : busy ? "보내는 중…" : teacher ? "가입 신청하기" : "가입하고 시작하기"}
             </button>
           </div>
         </form>

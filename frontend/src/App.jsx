@@ -147,7 +147,8 @@ export default function App() {
       setError(null);
     } catch (e) {
       setUser(null);
-      if (e.status !== 401) setError(e);
+      // 임시 비밀번호로 들어와 아직 바꾸지 않았으면 로그인부터 다시 합니다.
+      if (e.status !== 401 && e.code !== "PASSWORD_CHANGE_REQUIRED") setError(e);
     } finally {
       setLoading(false);
     }

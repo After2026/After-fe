@@ -18,11 +18,14 @@ export function Admin() {
       <div className="page-heading">
         <div>
           <h1>가입 관리</h1>
-          <p className="subtitle">인증번호를 나눠 주고, 가입을 신청한 사람을 확인해 승인하세요.</p>
+          <p className="subtitle">학생은 인증번호로 바로 가입하고, 선생님은 승인하면 로그인할 수 있어요.</p>
         </div>
       </div>
       <div className="admin-layout">
-        <PendingUsers />
+        <div className="admin-main">
+          <PendingUsers />
+          <Accounts />
+        </div>
         {/* 인증번호는 학교 관리자만 만들 수 있습니다. */}
         {user.role === "SUPER_ADMIN" && <SignupCodes />}
       </div>
@@ -86,11 +89,7 @@ function PendingUsers() {
                   <li key={person.id}>
                     <div>
                       <h3>{person.name}</h3>
-                      <p>
-                        {person.role === "TEACHER"
-                          ? "선생님"
-                          : `${person.grade}학년 ${person.classNo}반 · 학번 ${person.studentNo}`}
-                      </p>
+                      <p>{describe(person)}</p>
                       <small>아이디 {person.username} · {date(person.createdAt)} 신청</small>
                     </div>
                     <button
@@ -121,7 +120,7 @@ function PendingUsers() {
               </ul>
             ) : (
               <Notice as="h3" art="stamp" category="ETC" title="기다리는 신청이 없어요">
-                인증번호를 나눠 주면 가입 신청이 여기에 올라와요.
+                선생님이 가입을 신청하면 여기에 올라와요.
               </Notice>
             )}
           </>
@@ -154,6 +153,173 @@ function PendingUsers() {
       </Dialog>
     </section>
   );
+}
+
+function Accounts() {
+  const [query, setQuery] = useState("");
+  const accounts = useResource(() => service.accounts(query), [query]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(null);
+  const [stopping, setStopping] = useState(null);
+  const [temporary, setTemporary] = useState(null);
+
+  async function run(action, done) {
+    setBusy(true);
+    setError(null);
+    setMessage("");
+    try {
+      await action();
+      setMessage(done);
+      setStopping(null);
+      accounts.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="admin-heading">
+        <h2>계정 {accounts.data && <small>{accounts.data.items.length}명</small>}</h2>
+        <form
+          className="inline-input"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setQuery(new FormData(event.currentTarget).get("q").trim());
+          }}
+        >
+          <input name="q" type="search" aria-label="계정 찾기" placeholder="이름, 아이디, 학번" />
+          <button className="quiet">찾기</button>
+        </form>
+      </div>
+      <div role="status">{message && <p className="success">{message}</p>}</div>
+      {error && !stopping && <ErrorBox error={error} />}
+      <Resource resource={accounts}>
+        {({ items }) => items.length ? (
+          <ul className="applicants">
+            {items.map((person) => {
+              const stopped = person.status === "SUSPENDED";
+              return (
+                <li key={person.id}>
+                  <div>
+                    <h3>{person.name}{stopped && <span className="stopped">정지됨</span>}</h3>
+                    <p>{describe(person)}</p>
+                    <small>아이디 {person.username} · {date(person.createdAt, true)} 가입</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="quiet small"
+                    aria-label={`${person.name} 비밀번호 재설정`}
+                    disabled={busy}
+                    onClick={() => {
+                      setMessage("");
+                      setTemporary({ person });
+                    }}
+                  >
+                    비밀번호 재설정
+                  </button>
+                  <button
+                    type="button"
+                    className={stopped ? "quiet small" : "danger small"}
+                    aria-label={`${person.name} ${stopped ? "정지 풀기" : "정지"}`}
+                    disabled={busy}
+                    onClick={() => {
+                      if (stopped) {
+                        run(() => service.setUserStatus(person.id, "ACTIVE", "정지 해제"), `${person.name}님의 정지를 풀었어요.`);
+                      } else {
+                        setError(null);
+                        setStopping(person);
+                      }
+                    }}
+                  >
+                    {stopped ? "정지 풀기" : "정지"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="panel-empty">{query ? "찾는 계정이 없어요." : "아직 가입한 사람이 없어요."}</p>
+        )}
+      </Resource>
+      <Dialog
+        open={stopping !== null}
+        onClose={() => setStopping(null)}
+        title={`${stopping?.name ?? ""}님의 계정을 정지할까요?`}
+      >
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const reason = new FormData(event.currentTarget).get("reason").trim();
+            run(() => service.setUserStatus(stopping.id, "SUSPENDED", reason), `${stopping.name}님의 계정을 정지했어요.`);
+          }}
+        >
+          <label className="field">
+            정지 사유
+            <input name="reason" required maxLength={200} pattern=".*\S.*" placeholder="예: 다른 학생의 학번으로 가입함" />
+          </label>
+          <p className="muted">바로 로그아웃되고 다시 로그인할 수 없어요. 나중에 풀 수 있어요.</p>
+          {error && <ErrorBox error={error} />}
+          <div className="form-actions">
+            <button type="button" className="quiet" onClick={() => setStopping(null)}>취소</button>
+            <button className="danger solid" disabled={busy}>정지하기</button>
+          </div>
+        </form>
+      </Dialog>
+      <PasswordDialog target={temporary?.person} onClose={() => setTemporary(null)} />
+    </section>
+  );
+}
+
+function PasswordDialog({ target, onClose }) {
+  const [password, setPassword] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  function close() {
+    setPassword(null);
+    setError(null);
+    onClose();
+  }
+  async function reset() {
+    setBusy(true);
+    setError(null);
+    try {
+      setPassword((await service.resetPassword(target.id)).temporaryPassword);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={Boolean(target)} onClose={close} title={`${target?.name ?? ""}님의 비밀번호 재설정`}>
+      {password ? (
+        <>
+          <p>이 임시 비밀번호를 본인에게만 알려 주세요. 창을 닫으면 다시 볼 수 없어요.</p>
+          <p className="temporary-password">{password}</p>
+        </>
+      ) : (
+        <p>지금 비밀번호는 못 쓰게 되고 임시 비밀번호가 나와요. 본인이 로그인하면 새 비밀번호를 정해요.</p>
+      )}
+      {error && <ErrorBox error={error} />}
+      <div className="form-actions">
+        <button type="button" className="quiet" onClick={close}>{password ? "닫기" : "취소"}</button>
+        {!password && (
+          <button type="button" disabled={busy} onClick={reset}>임시 비밀번호 만들기</button>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function describe(person) {
+  return person.role === "TEACHER"
+    ? "선생님"
+    : `${person.grade}학년 ${person.classNo}반 · 학번 ${person.studentNo}`;
 }
 
 function codeTarget({ targetRole, targetGrade }) {
