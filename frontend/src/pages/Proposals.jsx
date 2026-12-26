@@ -885,6 +885,7 @@ function ProposalForm({ proposal }) {
   const [capacity, setCapacity] = useState(String(proposal?.capacity ?? 20));
   const [instructorType, setInstructor] = useState(proposal?.instructorType ?? "INTERNAL");
   const [similar, setSimilar] = useState(null);
+  const [continueNew, setContinueNew] = useState(false);
   const settledTitle = useSettled(title.trim());
 
   async function submit(e) {
@@ -915,10 +916,15 @@ function ProposalForm({ proposal }) {
             equipment: proposal.equipment,
             referenceLinks: proposal.referenceLinks,
           })
-        : await service.create({ ...fields, publishForSurvey: true });
+        : await service.create({ ...fields, publishForSurvey: true, continueNew });
       navigate(`/proposals/${p.id}`);
     } catch (e) {
-      setError(e);
+      // 비슷한 제안이 있으면 서버가 한 번 멈춥니다. 목록을 보여 주고 그래도 올릴지 묻습니다.
+      if (e.code === "SIMILAR_PROPOSALS_FOUND") {
+        setSimilar(e.details);
+        setContinueNew(true);
+        setError(new Error("비슷한 제안이 있어요. 수업명 아래에서 확인하고, 그래도 다르면 한 번 더 눌러 주세요."));
+      } else setError(e);
     } finally {
       setBusy(false);
     }
@@ -959,7 +965,10 @@ function ProposalForm({ proposal }) {
                 maxLength={30}
                 placeholder="예: 디스코드 봇 만들기 실습"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setContinueNew(false);
+                }}
                 onBlur={proposal ? undefined : check}
               />
             </label>
@@ -1088,7 +1097,7 @@ function ProposalForm({ proposal }) {
           <section className="editor-actions">
             {error && <ErrorBox error={error} />}
             <button className="block" disabled={busy}>
-              {proposal ? (busy ? "저장 중…" : "변경사항 저장하기") : (busy ? "올리는 중…" : "제안 올리기")}
+              {proposal ? (busy ? "저장 중…" : "변경사항 저장하기") : (busy ? "올리는 중…" : continueNew ? "그래도 새로 올리기" : "제안 올리기")}
             </button>
             <Link className="button quiet block" to={proposal ? `/proposals/${proposal.id}` : lastListing}>
               {proposal ? "취소" : "나가기"}

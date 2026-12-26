@@ -8,8 +8,15 @@ import { Vote, Results } from "./pages/Voting";
 import { Login, Signup, Welcome } from "./pages/Authentication";
 import { Notifications, NotificationsBell } from "./pages/Notifications";
 import { ConfirmedCourses, Enrollments, Teacher } from "./pages/Management";
+import { Admin } from "./pages/Admin";
+
+const adminMenu = [{ path: "/admin", icon: "user", label: "가입 관리" }];
+// 학생이 아닌 사람이 로그인하면 처음 보는 화면
+const homes = { TEACHER: "/teacher", ADMIN: "/admin", SUPER_ADMIN: "/admin" };
 
 const menus = {
+  ADMIN: adminMenu,
+  SUPER_ADMIN: adminMenu,
   STUDENT: [
     { path: "/", icon: "poster", label: "수업 제안", mobileLabel: "제안" },
     { path: "/courses", icon: "calendar", label: "개설 확정 수업", mobileLabel: "개설 수업" },
@@ -54,25 +61,23 @@ function MainNav({ role, mobile = false }) {
   );
 }
 
+const wrongRole = {
+  TEACHER: ["선생님만 볼 수 있는 화면이에요", "선생님은 제안을 맡아 일정 투표를 열고 수업 시간을 확정할 수 있어요."],
+  STUDENT: ["학생만 볼 수 있는 화면이에요", "학생은 수업을 제안하고, 관심을 표시하고, 일정에 투표할 수 있어요."],
+  ADMIN: ["관리자만 볼 수 있는 화면이에요", "관리자는 가입 신청을 확인하고 인증번호를 만들 수 있어요."],
+};
+
 function WrongRole({ role }) {
   useTitle("볼 수 없는 화면");
-  return role === "TEACHER" ? (
+  const [title, text] = wrongRole[role];
+  return (
     <Notice
       art="lock"
       category="IT"
-      title="선생님만 볼 수 있는 화면이에요"
-      actions={<Link className="button" to="/">수업 제안으로</Link>}
+      title={title}
+      actions={<Link className="button" to="/">내 화면으로</Link>}
     >
-      학생은 수업을 제안하고, 관심을 표시하고, 일정에 투표할 수 있어요.
-    </Notice>
-  ) : (
-    <Notice
-      art="lock"
-      category="IT"
-      title="학생만 볼 수 있는 화면이에요"
-      actions={<Link className="button" to="/teacher">제안 접수 화면으로</Link>}
-    >
-      선생님은 제안을 맡아 일정 투표를 열고 수업 시간을 확정할 수 있어요.
+      {text}
     </Notice>
   );
 }
@@ -82,7 +87,8 @@ function Protected({ children, role }) {
   const location = useLocation();
   if (loading) return <p className="loading" role="status">불러오는 중…</p>;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
-  if (role && user.role !== role) return <WrongRole role={role} />;
+  const mine = user.role === "SUPER_ADMIN" ? "ADMIN" : user.role;
+  if (role && mine !== role) return <WrongRole role={role} />;
   return children;
 }
 
@@ -199,7 +205,7 @@ export default function App() {
                 {!authPage && user ? (
                   <>
                     <NotificationsBell />
-                    <Link className="profile" to={teacher ? "/teacher" : "/my"}>
+                    <Link className="profile" to={homes[user.role] ?? "/my"}>
                       {user.grade && user.classNumber
                         ? `${user.grade}학년 ${user.classNumber}반`
                         : user.name}
@@ -232,7 +238,7 @@ export default function App() {
                   <Welcome />
                 ) : (
                   <Protected>
-                    {teacher ? <Navigate to="/teacher" replace /> : <Home />}
+                    {homes[user?.role] ? <Navigate to={homes[user.role]} replace /> : <Home />}
                   </Protected>
                 )
               }
@@ -246,7 +252,7 @@ export default function App() {
             <Route path="/courses" element={<Protected><ConfirmedCourses /></Protected>} />
             <Route path="/enrollments" element={<Protected role="STUDENT"><Enrollments /></Protected>} />
             <Route path="/teacher" element={<Protected role="TEACHER"><Teacher /></Protected>} />
-            <Route path="/admin" element={<Navigate to="/teacher" replace />} />
+            <Route path="/admin" element={demoMode ? <Navigate to="/teacher" replace /> : <Protected role="ADMIN"><Admin /></Protected>} />
             <Route path="/proposals/new" element={<Protected role="STUDENT"><NewProposal /></Protected>} />
             <Route path="/proposals/:id" element={<Protected><Detail /></Protected>} />
             <Route path="/proposals/:id/edit" element={<Protected role="STUDENT"><EditProposal /></Protected>} />

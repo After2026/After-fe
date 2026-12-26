@@ -1,4 +1,4 @@
-import { useState, useContext } from "react";
+import { useState, useContext, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
 import { Auth, Logo, ErrorBox, Icon, useTitle } from "../ui";
@@ -225,6 +225,22 @@ export function Signup() {
       setError(e);
     }
   }
+  const [code, setCode] = useState("");
+  const [codeInfo, setCodeInfo] = useState(null);
+  // 인증번호 여섯 자리를 다 넣으면 누구의 번호인지 물어, 선생님에게는 학번·학년·반을 묻지 않습니다.
+  useEffect(() => {
+    setCodeInfo(null);
+    if (!/^\d{6}$/.test(code)) return undefined;
+    let active = true;
+    service.signupCode(code).then(
+      (info) => active && setCodeInfo(info),
+      (e) => active && setCodeInfo({ error: e.message }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [code]);
+  const teacher = codeInfo?.targetRole === "TEACHER";
   const checked = usernameCheck?.username === username ? usernameCheck : null;
   async function submit(e) {
     e.preventDefault();
@@ -244,14 +260,19 @@ export function Signup() {
         signupCode: f.get("signupCode"),
         username: f.get("username"),
         password: f.get("password"),
-        name: f.get("name"),
-        studentNumber: f.get("studentNumber"),
-        grade: Number(f.get("grade")),
-        classNumber: Number(f.get("classNumber")),
+        passwordConfirm: f.get("confirm"),
+        name: f.get("name").trim(),
+        ...(teacher
+          ? {}
+          : {
+              studentNo: f.get("studentNumber"),
+              grade: codeInfo?.targetGrade ?? Number(f.get("grade")),
+              classNo: Number(f.get("classNumber")),
+            }),
         email: f.get("email") || null,
         termsAgreed: terms,
         privacyAgreed: privacy,
-        notificationConsent: optional,
+        notifyAgreed: optional,
       });
       setSubmitted(true);
       window.scrollTo(0, 0);
@@ -278,7 +299,7 @@ export function Signup() {
           ))}
         </ol>
         <p className="muted">
-          담당 선생님이 학번과 이름을 재학생 명부와 확인하면 로그인할 수 있어요. 한 사람이 계정 하나만 만들 수 있어요.
+          관리 선생님이 이름과 학번을 확인하면 로그인할 수 있어요. 한 사람이 계정 하나만 만들 수 있어요.
         </p>
       </aside>
       {submitted ? (
@@ -300,8 +321,31 @@ export function Signup() {
             <h2>가입 인증번호</h2>
             <label className="field">
               인증번호 <span className="required">*</span>
-              <input name="signupCode" required placeholder="학교에서 받은 인증번호" />
+              <input
+                name="signupCode"
+                inputMode="numeric"
+                autoComplete="off"
+                required
+                pattern="[0-9]{6}"
+                maxLength={6}
+                title="숫자 6자리"
+                placeholder="학교에서 받은 숫자 6자리"
+                aria-invalid={codeInfo?.error ? true : undefined}
+                aria-describedby="signup-code-check"
+                value={code}
+                onChange={(e) => setCode(e.target.value.trim())}
+              />
             </label>
+            <div role="status" id="signup-code-check">
+              {codeInfo && !demoMode && (
+                <p className={codeInfo.error ? "field-invalid" : "field-valid"}>
+                  {codeInfo.error ??
+                    (teacher
+                      ? "선생님 인증번호예요."
+                      : `${codeInfo.targetGrade ? `${codeInfo.targetGrade}학년 ` : ""}학생 인증번호예요.`)}
+                </p>
+              )}
+            </div>
           </section>
           <section className="panel stack">
             <h2>계정</h2>
@@ -324,13 +368,16 @@ export function Signup() {
                   }}
                   required
                   minLength={4}
-                  placeholder="4자 이상 입력"
+                  maxLength={20}
+                  pattern="[a-z0-9]{4,20}"
+                  title="영문 소문자와 숫자 4~20자"
+                  placeholder="영문 소문자·숫자 4~20자"
                 />
                 <button
                   className="quiet"
                   type="button"
                   onClick={check}
-                  disabled={username.trim().length < 4}
+                  disabled={!/^[a-z0-9]{4,20}$/.test(username)}
                 >
                   중복 확인
                 </button>
@@ -352,7 +399,7 @@ export function Signup() {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  placeholder="8자 이상 입력"
+                  placeholder="영문·숫자 섞어 8자 이상"
                 />
               </label>
               <label className="field">
@@ -369,20 +416,21 @@ export function Signup() {
             </div>
           </section>
           <section className="panel stack">
-            <h2>학생 정보</h2>
+            <h2>{teacher ? "선생님 정보" : "학생 정보"}</h2>
             <div className="form-row student-fields">
               <label className="field">
                 이름 <span className="required">*</span>
-                <input name="name" required autoComplete="name" placeholder="홍길동" />
+                <input name="name" required minLength={2} maxLength={10} autoComplete="name" placeholder="홍길동" />
               </label>
+              {!teacher && <>
               <label className="field">
                 학번 <span className="required">*</span>
-                <input name="studentNumber" inputMode="numeric" required placeholder="20301" />
+                <input name="studentNumber" inputMode="numeric" required pattern="[0-9]{5}" maxLength={5} title="숫자 5자리" placeholder="20301" />
               </label>
               <label className="field">
                 학년
-                <select name="grade">
-                  {[1, 2, 3].map((n) => (
+                <select name="grade" key={codeInfo?.targetGrade ?? "all"}>
+                  {(codeInfo?.targetGrade ? [codeInfo.targetGrade] : [1, 2, 3]).map((n) => (
                     <option key={n} value={n}>{n}학년</option>
                   ))}
                 </select>
@@ -395,6 +443,7 @@ export function Signup() {
                   ))}
                 </select>
               </label>
+              </>}
             </div>
             <label className="field">
               이메일 (선택)

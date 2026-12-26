@@ -19,12 +19,66 @@ function normalizeProposal(proposal) {
     recommendedTeacher: proposal.recommendedTeacher ?? proposal.instructorName,
     instructorName: proposal.instructorName ?? proposal.confirmation?.instructorName ?? proposal.advisor?.name,
     referenceUrl: proposal.referenceUrl ?? proposal.referenceLinks?.[0],
-    courseTime: proposal.courseTime ?? proposal.schedule?.label,
+    // 서버의 "월 8~10교시"를 화면이 쓰는 "월요일 8~10교시"로 맞춥니다.
+    courseTime: (proposal.courseTime ?? proposal.schedule?.label)?.replace(/^([월화수목금토일]) /, "$1요일 "),
     voteDeadline: proposal.voteDeadline ?? proposal.voteEndAt,
     surveyDeadline: proposal.surveyDeadline ?? proposal.surveyEndAt,
     requiresInterest: proposal.requiresInterest ??
       !(proposal.advisorId != null && proposal.voteStartAt && !proposal.surveyEndAt),
   };
+}
+
+// 서버 알림의 종류는 eventKey 앞부분("vote-ended:12")에 들어 있습니다. 제목이 영어인 알림은 우리말로 바꿉니다.
+const notificationTitles = {
+  "survey-ended": "수요조사가 끝났어요",
+  "survey-d1": "수요조사가 내일 끝나요",
+  "vote-ended": "일정 투표 결과가 나왔어요",
+  "vote-d1": "일정 투표가 내일 끝나요",
+  "priority-open": "우선 수강신청이 열렸어요",
+  confirmed: "수업 개설이 확정됐어요",
+  closed: "수업이 폐강됐어요",
+  allocation: "수강신청 결과가 나왔어요",
+};
+
+function normalizeNotification(notification) {
+  const [kind, proposalId] = (notification.eventKey ?? "").split(":");
+  const english = !hangul.test(notification.title);
+  return {
+    ...notification,
+    title: english ? notificationTitles[kind] ?? "수업 소식이 있어요" : notification.title,
+    message: (notification.message ?? notification.body)
+      ?.replace(/; time slot \d+$/, "")
+      .replace(/: CONFIRMED$/, " · 신청이 확정됐어요")
+      .replace(/: Minimum enrollment not met: (\d+)\/(\d+)$/, " · 신청 인원이 모자라요 ($1/$2명)")
+      .replace(/: REJECTED$/, " · 정원이 차서 배정되지 않았어요"),
+    read: notification.read ?? Boolean(notification.readAt),
+    proposalId: notification.proposalId ??
+      (kind !== "allocation" && Number(proposalId) ? Number(proposalId) : undefined),
+  };
+}
+
+const hangul = /[가-힣]/;
+const messagesByCode = {
+  ACCOUNT_PENDING: "아직 가입 승인 전이에요. 담당 선생님이 확인하면 로그인할 수 있어요.",
+  ACCOUNT_REJECTED: "가입 신청이 거절됐어요. 담당 선생님에게 문의해 주세요.",
+  ACCOUNT_SUSPENDED: "이용이 정지된 계정이에요. 담당 선생님에게 문의해 주세요.",
+  INVALID_SIGNUP_CODE: "인증번호가 맞지 않거나 기간이 지났어요.",
+  CAPACITY_FULL: "정원이 다 찼어요.",
+  TIME_CONFLICT: "같은 시간에 이미 신청한 수업이 있어요.",
+  CONFLICT: "이미 처리된 요청이에요. 새로고침해서 확인해 주세요.",
+  INVALID_STATE: "지금은 할 수 없어요. 새로고침해서 상태를 확인해 주세요.",
+  FORBIDDEN: "이 계정으로는 할 수 없어요.",
+};
+
+// 가입 관련 코드는 언제나, 나머지는 서버 문구가 우리말이 아닐 때만 우리 문구로 바꿉니다.
+function errorMessage(error, status) {
+  const ours = messagesByCode[error?.code];
+  if (/^ACCOUNT_|^INVALID_SIGNUP_CODE$/.test(error?.code ?? "") && ours) {
+    const reason = error.code === "ACCOUNT_REJECTED" && error.details?.reason;
+    return reason ? `가입 신청이 거절됐어요. 사유: ${reason}` : ours;
+  }
+  if (error?.message && (hangul.test(error.message) || !ours)) return error.message;
+  return ours || `요청을 처리하지 못했습니다 (${status}).`;
 }
 
 function normalizePage(page) {
@@ -49,6 +103,26 @@ function proposalBody(proposal, semesterId) {
 }
 
 export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
+  // 갱신 토큰은 한 번만 쓸 수 있어, 여러 요청이 함께 만료돼도 갱신은 한 번만 보냅니다.
+  let refreshing = null;
+  function refreshSession() {
+    refreshing ??= request("/auth/refresh", { method: "POST" }, false).finally(() => {
+      refreshing = null;
+    });
+    return refreshing;
+  }
+  // 목록 끝까지 받습니다. 시간표처럼 한 화면에 모두 보여야 하는 곳에 씁니다.
+  async function requestAll(path) {
+    const items = [];
+    let cursor;
+    do {
+      const query = new URLSearchParams({ limit: 50, ...(cursor ? { cursor } : {}) });
+      const page = await request(`${path}${path.includes("?") ? "&" : "?"}${query}`);
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { items };
+  }
   async function request(path, { method = "GET", body } = {}, retry = true) {
     let response;
     try {
@@ -69,19 +143,14 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
     }
     const data =
       response.status === 204 ? null : await response.json().catch(() => null);
-    if (
-      response.status === 401 &&
-      data?.error?.code === "TOKEN_EXPIRED" &&
-      retry
-    ) {
-      await request("/auth/refresh", { method: "POST" }, false);
-      return request(path, { method, body }, false);
+    // 접속 쿠키는 30분 뒤 브라우저가 지웁니다. 그때 서버는 만료가 아니라 미로그인으로 답하므로 함께 갱신해 봅니다.
+    const signedOut = ["TOKEN_EXPIRED", "UNAUTHORIZED"].includes(data?.error?.code);
+    if (response.status === 401 && signedOut && retry && !path.startsWith("/auth/")) {
+      const refreshed = await refreshSession().then(() => true, () => false);
+      if (refreshed) return request(path, { method, body }, false);
     }
     if (!response.ok) {
-      const error = new Error(
-        data?.error?.message ||
-          `요청을 처리하지 못했습니다 (${response.status}).`,
-      );
+      const error = new Error(errorMessage(data?.error, response.status));
       error.code = data?.error?.code;
       error.status = response.status;
       error.details = data?.error?.details;
@@ -93,7 +162,7 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
     notifications: ({ cursor } = {}) =>
       request(
         `/notifications?${new URLSearchParams({ limit: 20, ...(cursor ? { cursor } : {}) })}`,
-      ),
+      ).then((page) => ({ ...page, items: page.items.map(normalizeNotification) })),
     unreadCount: () => request("/notifications/unread-count"),
     readNotification: (id) =>
       request(`/notifications/${encodeURIComponent(id)}/read`, {
@@ -103,8 +172,17 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
       request("/notifications/read-all", { method: "POST" }),
     usernameCheck: (username) =>
       request(`/auth/username-check?${new URLSearchParams({ username })}`),
-    courses: () => request("/enrollments/courses").then(normalizePage),
-    enrollments: () => request("/users/me/enrollments"),
+    signupCode: (code) => request(`/auth/signup-codes/${encodeURIComponent(code)}`),
+    courses: () => requestAll("/enrollments/courses").then(normalizePage),
+    // 서버는 취소한 신청도 함께 돌려줍니다. 지금 유효한 신청만 남깁니다.
+    enrollments: async () => {
+      const { items } = await requestAll("/users/me/enrollments");
+      return {
+        items: items
+          .filter(({ status }) => !status || ["PENDING", "CONFIRMED"].includes(status))
+          .map((item) => ({ ...item, title: item.title ?? item.courseTitle })),
+      };
+    },
     enroll: (proposalId) =>
       request("/enrollments", { method: "POST", body: { proposalId } }),
     cancelEnrollment: (id) =>
@@ -117,6 +195,15 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
     },
     login: (body) => request("/auth/login", { method: "POST", body }),
     signup: (body) => request("/auth/signup", { method: "POST", body }),
+    pendingUsers: () => requestAll("/admin/users?status=PENDING"),
+    approveUsers: (userIds) =>
+      request("/admin/users/bulk-approve", { method: "POST", body: { userIds } }),
+    rejectUser: (id, reason) =>
+      request(`/admin/users/${id}/reject`, { method: "POST", body: { reason } }),
+    signupCodes: () => requestAll("/admin/signup-codes"),
+    createSignupCode: (body) => request("/admin/signup-codes", { method: "POST", body }),
+    revokeSignupCode: (id) =>
+      request(`/admin/signup-codes/${id}/revoke`, { method: "POST" }),
     logout: () => request("/auth/logout", { method: "POST" }),
     list: ({ cursor, ...filters } = {}) =>
       request(
@@ -130,6 +217,7 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
         body: {
           ...proposalBody(draft, semester.id),
           ...(draft.publishForSurvey ? { publishForSurvey: true } : {}),
+          ...(draft.continueNew ? { continueNew: true } : {}),
         },
       }).then(normalizeProposal);
     },
@@ -195,7 +283,7 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
       };
     },
     myInterests: async () => {
-      const page = await request("/users/me/interests");
+      const page = await requestAll("/users/me/interests");
       return {
         ...page,
         items: page.items.map((item) => normalizeProposal(
@@ -203,6 +291,6 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
         )),
       };
     },
-    myProposals: () => request("/users/me/proposals").then(normalizePage),
+    myProposals: () => requestAll("/users/me/proposals").then(normalizePage),
   };
 }

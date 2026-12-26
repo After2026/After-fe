@@ -217,3 +217,51 @@ test("opening an interested class creates one persistent notification with read 
   assert.equal((await api.unreadCount()).count, 0);
   assert.equal((await createDemo(storage).notifications()).items[0].read, true);
 });
+
+function server(routes) {
+  const calls = [];
+  const client = createClient("/api/v1", async (url, options) => {
+    const path = url.replace("/api/v1", "");
+    calls.push(`${options.method} ${path}`);
+    const [status, body] = routes(path, calls);
+    return new Response(JSON.stringify(body), { status });
+  });
+  return { client, calls };
+}
+test("a session whose access cookie is gone is refreshed once for parallel requests", async () => {
+  let refreshed = false;
+  const { client, calls } = server((path) => {
+    if (path === "/auth/refresh") {
+      refreshed = true;
+      return [200, {}];
+    }
+    return refreshed ? [200, { count: 0, id: 1 }] : [401, { error: { code: "UNAUTHORIZED", message: "로그인이 필요합니다" } }];
+  });
+  await Promise.all([client.unreadCount(), client.me()]);
+  assert.equal(calls.filter((call) => call === "POST /auth/refresh").length, 1);
+});
+test("a wrong password and a missing session keep the original error", async () => {
+  const { client, calls } = server(() => [401, { error: { code: "UNAUTHORIZED", message: "아이디 또는 비밀번호가 올바르지 않습니다" } }]);
+  await assert.rejects(client.login({}), /아이디 또는 비밀번호/);
+  assert.deepEqual(calls, ["POST /auth/login"]);
+  await assert.rejects(client.me(), (error) => error.status === 401);
+});
+test("cancelled enrollments are dropped and every page is read", async () => {
+  const { client } = server((path) => path.includes("cursor=")
+    ? [200, { items: [{ id: 1, proposalId: 9, status: "CONFIRMED", courseTitle: "코딩" }], nextCursor: null }]
+    : [200, { items: [{ id: 2, proposalId: 8, status: "CANCELLED" }], nextCursor: "a" }]);
+  const { items } = await client.enrollments();
+  assert.deepEqual(items.map(({ id, title }) => [id, title]), [[1, "코딩"]]);
+});
+test("server notifications and English errors are shown in Korean", async () => {
+  const { client } = server((path) => path.startsWith("/notifications")
+    ? [200, { items: [{ id: 1, eventKey: "vote-ended:12", title: "Schedule vote results ready", body: "코딩", readAt: null }], nextCursor: null }]
+    : [409, { error: { code: "CAPACITY_FULL", message: "The course is full" } }]);
+  const [item] = (await client.notifications()).items;
+  assert.deepEqual([item.title, item.message, item.read, item.proposalId], ["일정 투표 결과가 나왔어요", "코딩", false, 12]);
+  await assert.rejects(client.enroll(1), /정원이 다 찼어요/);
+});
+test("short weekday labels from the server become full weekday names", async () => {
+  const { client } = server(() => [200, { items: [{ id: 1, courseTime: "월 8~10교시" }, { id: 2, courseTime: "수요일 8~10교시" }], nextCursor: null }]);
+  assert.deepEqual((await client.courses()).items.map((c) => c.courseTime), ["월요일 8~10교시", "수요일 8~10교시"]);
+});

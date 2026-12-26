@@ -1,12 +1,12 @@
 # API 연동 계약 (미확정 필드 포함)
 
-첨부 `API명세서` HTML 및 CSV를 기준으로 작성했습니다. 첨부 자체가 초안이며 상세 입력·출력 필드는 비어 있습니다. 아래 JSON은 **프런트엔드가 가정한 계약**이며 백엔드 확정 스키마가 아닙니다. 서버 주소도 제공되지 않았으므로 실제 서버와의 호환성을 검증하지 않았습니다.
+첨부 `API명세서` HTML 및 CSV를 기준으로 작성했습니다. 아래 JSON은 **프런트엔드 화면이 쓰는 형태**입니다. After-BE의 응답과 다른 필드는 `frontend/src/lib/api.js`가 바꿔 줍니다. 가입부터 수강신청까지 After-BE `main`을 로컬에서 켜고 확인했습니다. 서버의 정확한 스키마는 After-BE의 `docs/openapi.json`을 따릅니다.
 
 ## 확인된 공통 규약
 
 - `/api/v1` 기본 경로, JSON, 정수 ID, ISO 8601 시간
 - HttpOnly 쿠키 인증, `credentials: include`, Authorization 헤더 없음
-- `TOKEN_EXPIRED`인 401에서 `POST /auth/refresh` 후 원 요청 1회 재시도
+- `TOKEN_EXPIRED` 또는 `UNAUTHORIZED`인 401에서 `POST /auth/refresh` 후 원 요청 1회 재시도. 접속 쿠키가 30분 뒤 사라지면 서버가 `UNAUTHORIZED`로 답하기 때문입니다. 동시에 만료된 요청은 갱신을 한 번만 보냅니다.
 - 목록 `{ items, nextCursor }`, 오류 `{ error: { code, message, details } }`
 - intentLevel: 1 반드시 신청, 2 시간이 맞으면 신청, 3 관심만
 - availability: AVAILABLE / ADJUSTABLE / UNAVAILABLE
@@ -18,7 +18,13 @@
 | --- | --- |
 | GET /users/me | `{id,name,grade,role,status}` |
 | POST /auth/login | `{username,password,rememberMe}` → 쿠키 발급 |
-| POST /auth/signup | `{username,password,name,studentNumber,signupCode}` → 승인대기 접수 |
+| GET /auth/signup-codes/{code} | `{targetRole,targetGrade}`. 선생님 번호면 학번·학년·반을 묻지 않습니다. |
+| POST /auth/signup | `{signupCode,username,password,passwordConfirm,name,studentNo,grade,classNo,email,termsAgreed,privacyAgreed,notifyAgreed}` → 승인대기 접수. 선생님은 `studentNo,grade,classNo`를 보내지 않습니다. 서버는 모르는 필드를 거절합니다. |
+| GET /admin/users?status=PENDING | 승인 대기 목록 |
+| POST /admin/users/bulk-approve | `{userIds}` |
+| POST /admin/users/{id}/reject | `{reason}` |
+| GET·POST /admin/signup-codes | 목록 · `{targetRole,targetGrade,maxUses,expiresAt}` (SUPER_ADMIN) |
+| POST /admin/signup-codes/{id}/revoke | 본문 없음 |
 | POST /auth/logout | 본문 없음 |
 | POST /auth/refresh | 본문 없음 |
 | GET /proposals | query: `q,category,status,grade,sort,cursor,limit`; sort: interest/latest/deadline → `{items: Proposal[],nextCursor}` |
@@ -82,7 +88,6 @@ type Response = { slotId: number; availability: 'AVAILABLE' | 'ADJUSTABLE' | 'UN
 - `POST /admin/proposals/{id}/review` 본문 `{action,threshold,surveyDeadline,reason}`. action은 `APPROVE / REQUEST_CHANGES / REJECT`를 가정합니다. 보류는 명세의 `POST /admin/proposals/{id}/hold`에 `{reason}`을 전송합니다.
 - `POST /proposals/similar-check` 본문 `{title}` → `{items:Proposal[]}`
 - 제안 작성은 디자인에 맞춰 `activityPlan,capacity,instructorName,referenceUrl` 필드를 추가했습니다.
-- 회원가입에 `grade,classNumber,email,termsAgreed,privacyAgreed,notificationConsent`를 추가했습니다. 실제 서버의 정책 및 스키마 확정 필요.
 
 체험 수강신청은 지정한 날짜의 한국 시간 하루 동안 개설 확정 수업을 신청할 수 있고 중복·최대 2개·같은 시간·대상 학년 제한을 확인합니다. 실제 API도 같은 학교 일정을 설정하고 서버 시계로 `POST /enrollments`와 `DELETE /enrollments/{enrollmentId}`의 신청 가능 시간을 검증해야 합니다. 실제 정원·우선권·시간 충돌·동시 신청도 서버에서 검증해야 합니다. 관리자 체험은 명시적으로 표시하며 실제 API 모드에서는 역할을 확인합니다.
 

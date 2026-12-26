@@ -414,6 +414,7 @@ export function createDemo(
       save(s);
     },
     usernameCheck: async (username) => ({ available: username !== "junho07" }),
+    signupCode: async () => ({ targetRole: "STUDENT", targetGrade: null }),
     signup: async () => {
       throw new Error(
         "체험 모드에서는 가입 신청을 보내지 않아요.",
