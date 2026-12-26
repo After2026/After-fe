@@ -242,7 +242,7 @@ test("a session whose access cookie is gone is refreshed once for parallel reque
 });
 test("a wrong password and a missing session keep the original error", async () => {
   const { client, calls } = server(() => [401, { error: { code: "UNAUTHORIZED", message: "아이디 또는 비밀번호가 올바르지 않습니다" } }]);
-  await assert.rejects(client.login({}), /아이디 또는 비밀번호/);
+  await assert.rejects(client.login({}), /아이디나 비밀번호가 달라요/);
   assert.deepEqual(calls, ["POST /auth/login"]);
   await assert.rejects(client.me(), (error) => error.status === 401);
 });
@@ -264,4 +264,19 @@ test("server notifications and English errors are shown in Korean", async () => 
 test("short weekday labels from the server become full weekday names", async () => {
   const { client } = server(() => [200, { items: [{ id: 1, courseTime: "월 8~10교시" }, { id: 2, courseTime: "수요일 8~10교시" }], nextCursor: null }]);
   assert.deepEqual((await client.courses()).items.map((c) => c.courseTime), ["월요일 8~10교시", "수요일 8~10교시"]);
+});
+test("a lost session is reported once refreshing fails, but not on the first visit", async () => {
+  let signedOut = 0;
+  const reject = async () => new Response(JSON.stringify({ error: { code: "UNAUTHORIZED", message: "로그인이 필요합니다" } }), { status: 401 });
+  const client = createClient("/api/v1", reject, { onSignedOut: () => (signedOut += 1) });
+  await assert.rejects(client.me());
+  assert.equal(signedOut, 0);
+  await assert.rejects(client.myProposals());
+  assert.equal(signedOut, 1);
+});
+test("a rejected form names the wrong fields and an outage is explained", async () => {
+  const invalid = server(() => [400, { error: { code: "VALIDATION_ERROR", message: "요청 값을 확인해주세요", details: { fields: [{ field: "body.content" }, { field: "body.title" }] } } }]);
+  await assert.rejects(invalid.client.similar({}), /다시 확인해 주세요: 활동 계획, 수업명/);
+  const down = server(() => [502, null]);
+  await assert.rejects(down.client.courses(), /서버에 문제가 생겼어요/);
 });

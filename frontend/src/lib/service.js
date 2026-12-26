@@ -7,7 +7,9 @@ export const enrollmentWindow = enrollmentWindowFor(
 );
 export const service = demoMode
   ? createDemo(undefined, undefined, { enrollmentWindow })
-  : createClient(import.meta.env.VITE_API_BASE_URL || "/api/v1");
+  : createClient(import.meta.env.VITE_API_BASE_URL || "/api/v1", undefined, {
+      onSignedOut: () => window.dispatchEvent(new Event("after:signed-out")),
+    });
 export const categories = {
   SUBJECT: "교과",
   ARTS_PE: "예체능",

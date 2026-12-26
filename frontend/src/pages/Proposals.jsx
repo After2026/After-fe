@@ -5,6 +5,7 @@ import { hasVoted, listingStatuses, proposalSorts, readListing, writeListing } f
 import { groupByDay, isEnrollmentOpen, timeLabel } from "../lib/enrollmentSchedule";
 import { isConfirmedCourse, isTeacherVote } from "../lib/proposal";
 import { posterArt } from "../lib/poster";
+import { drafts } from "../lib/draft";
 import PosterArt from "../PosterArt";
 import {
   Auth,
@@ -792,7 +793,8 @@ function InterestForm({ p, close, onSaved }) {
 
 export function NewProposal() {
   useTitle("새 수업 제안");
-  return <ProposalForm />;
+  const [round, setRound] = useState(0);
+  return <ProposalForm key={round} onRestart={() => setRound(round + 1)} />;
 }
 
 export function EditProposal() {
@@ -874,19 +876,61 @@ function useSettled(value, delay = 400) {
   return settled;
 }
 
-function ProposalForm({ proposal }) {
+// 최소 글자 수를 채웠는지 쓰는 동안 보여 줍니다. 앞뒤 빈칸은 서버에서도 빼고 셉니다.
+function LongText({ label, min, max, defaultValue, ...props }) {
+  const [length, setLength] = useState((defaultValue ?? "").trim().length);
+  return (
+    <label className="field">
+      {label}
+      <textarea
+        {...props}
+        defaultValue={defaultValue}
+        minLength={min || undefined}
+        maxLength={max}
+        onChange={(event) => {
+          setLength(event.target.value.trim().length);
+          event.target.setCustomValidity("");
+        }}
+      />
+      <span className={length > 0 && length < min ? "text-length short" : "text-length"}>
+        {length < min ? `${min}자 이상 써 주세요 · ${length}/${min}자` : `${length}/${max}자`}
+      </span>
+    </label>
+  );
+}
+
+function ProposalForm({ proposal, onRestart }) {
   const navigate = useNavigate();
+  const { user } = useContext(Auth);
+  const form = useRef(null);
+  const [draft] = useState(() => (proposal ? null : drafts.read(user.id)));
+  const initial = proposal ?? draft;
   const categoryLabel = useId();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [title, setTitle] = useState(proposal?.title ?? "");
-  const [category, setCategory] = useState(proposal?.category ?? "IT");
-  const [grades, setGrades] = useState(proposal?.targetGrades ?? [1, 2]);
-  const [capacity, setCapacity] = useState(String(proposal?.capacity ?? 20));
-  const [instructorType, setInstructor] = useState(proposal?.instructorType ?? "INTERNAL");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [category, setCategory] = useState(initial?.category ?? "IT");
+  const [grades, setGrades] = useState(initial?.targetGrades ?? [1, 2]);
+  const [capacity, setCapacity] = useState(String(initial?.capacity ?? 20));
+  const [instructorType, setInstructor] = useState(initial?.instructorType ?? "INTERNAL");
   const [similar, setSimilar] = useState(null);
   const [continueNew, setContinueNew] = useState(false);
   const settledTitle = useSettled(title.trim());
+
+  function saveDraft() {
+    if (proposal || !form.current) return;
+    const f = new FormData(form.current);
+    drafts.write(user.id, {
+      ...Object.fromEntries(
+        ["title", "description", "activityPlan", "instructorName", "referenceUrl"].map((name) => [name, f.get(name)]),
+      ),
+      category,
+      targetGrades: grades,
+      capacity,
+      instructorType,
+    });
+  }
+  useEffect(saveDraft, [category, grades, capacity, instructorType]);
 
   async function submit(e) {
     e.preventDefault();
@@ -894,6 +938,16 @@ function ProposalForm({ proposal }) {
     if (!grades.length) {
       setError(new Error("대상 학년을 하나 이상 선택해 주세요."));
       return;
+    }
+    // 빈칸으로 채운 글은 브라우저가 거르지 못합니다.
+    for (const name of ["description", "activityPlan"]) {
+      const area = e.currentTarget.elements[name];
+      const min = Math.max(area.minLength, 0);
+      if (area.value.trim().length < min) {
+        area.setCustomValidity(`${min}자 이상 써 주세요.`);
+        area.reportValidity();
+        return;
+      }
     }
     setBusy(true);
     setError(null);
@@ -917,6 +971,7 @@ function ProposalForm({ proposal }) {
             referenceLinks: proposal.referenceLinks,
           })
         : await service.create({ ...fields, publishForSurvey: true, continueNew });
+      if (!proposal) drafts.clear(user.id);
       navigate(`/proposals/${p.id}`);
     } catch (e) {
       // 비슷한 제안이 있으면 서버가 한 번 멈춥니다. 목록을 보여 주고 그래도 올릴지 묻습니다.
@@ -951,7 +1006,22 @@ function ProposalForm({ proposal }) {
           </p>
         </div>
       </div>
-      <form className="editor-layout" onSubmit={submit}>
+      {draft && (
+        <p className="success draft-note" role="status">
+          쓰던 내용을 불러왔어요.
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              drafts.clear(user.id);
+              onRestart();
+            }}
+          >
+            지우고 새로 쓰기
+          </button>
+        </p>
+      )}
+      <form className="editor-layout" ref={form} onSubmit={submit} onInput={saveDraft}>
         <div className="editor-main">
           <section className="panel stack">
             <h2>기본 정보</h2>
@@ -1022,29 +1092,26 @@ function ProposalForm({ proposal }) {
           </section>
           <section className="panel stack">
             <h2>수업 내용</h2>
-            <label className="field">
-              제안 사유 <span className="required">*</span>
-              <textarea
-                aria-label="제안 사유"
-                name="description"
-                defaultValue={proposal?.description}
-                required
-                minLength={demoMode ? 10 : 30}
-                maxLength={500}
-                placeholder="배우고 싶은 내용과 이유를 적어 주세요"
-              />
-            </label>
-            <label className="field">
-              활동 계획 {demoMode ? "(선택)" : <span className="required">*</span>}
-              <textarea
-                name="activityPlan"
-                defaultValue={proposal?.activityPlan}
-                required={!demoMode}
-                minLength={demoMode ? undefined : 30}
-                maxLength={1000}
-                placeholder="예: 1~3주차 기초 문법, 4~6주차 미니 프로젝트"
-              />
-            </label>
+            <LongText
+              label={<>제안 사유 <span className="required">*</span></>}
+              aria-label="제안 사유"
+              name="description"
+              defaultValue={initial?.description}
+              required
+              min={demoMode ? 10 : 30}
+              max={500}
+              placeholder="배우고 싶은 내용과 이유를 적어 주세요"
+            />
+            <LongText
+              label={<>활동 계획 {demoMode ? "(선택)" : <span className="required">*</span>}</>}
+              aria-label="활동 계획"
+              name="activityPlan"
+              defaultValue={initial?.activityPlan}
+              required={!demoMode}
+              min={demoMode ? 0 : 30}
+              max={1000}
+              placeholder="예: 1~3주차 기초 문법, 4~6주차 미니 프로젝트"
+            />
           </section>
           <section className="panel stack">
             <h2>강사 추천</h2>
@@ -1073,14 +1140,14 @@ function ProposalForm({ proposal }) {
                 추천하는 선생님 (선택)
                 <input
                   name="instructorName"
-                  defaultValue={proposal?.recommendedTeacher ?? proposal?.instructorName}
+                  defaultValue={initial?.recommendedTeacher ?? initial?.instructorName}
                   maxLength={100}
                   placeholder="예: 정보 교과 선생님"
                 />
               </label>
               <label className="field">
                 참고 링크 (선택)
-                <input name="referenceUrl" type="url" defaultValue={proposal?.referenceUrl} placeholder="https://" />
+                <input name="referenceUrl" type="url" defaultValue={initial?.referenceUrl} placeholder="https://" />
               </label>
             </div>
           </section>

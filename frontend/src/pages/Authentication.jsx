@@ -56,8 +56,8 @@ export function Welcome() {
                 지금 올라온 제안 보기
               </button>
             ) : (
-              <Link className="button quiet" to="/login">
-                지금 올라온 제안 보기
+              <Link className="button quiet" to="/guide">
+                이용 안내 보기
               </Link>
             )}
           </div>
@@ -85,7 +85,7 @@ export function Welcome() {
 
 export function Login() {
   useTitle("로그인");
-  const { enter, switchDemo } = useContext(Auth);
+  const { enter, expired, switchDemo } = useContext(Auth);
   const destination = useLocation().state?.from || "/";
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -137,6 +137,11 @@ export function Login() {
           />
         ) : <div>
           <h2>로그인</h2>
+          {expired && (
+            <p className="warning" role="status">
+              오래 쓰지 않아 로그인이 풀렸어요. 다시 로그인하면 보던 화면으로 돌아가요.
+            </p>
+          )}
           <form className="stack" onSubmit={submit}>
             <label className="field">
               아이디
@@ -252,6 +257,7 @@ function NewPassword({ account, onDone }) {
       <h2>새 비밀번호 정하기</h2>
       <form className="stack" onSubmit={submit}>
         <p className="muted">임시 비밀번호로 로그인했어요. 앞으로 쓸 비밀번호를 정해 주세요.</p>
+        <p className="muted">영문, 숫자, 특수문자 중 두 가지 이상을 섞어 주세요. 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.</p>
         <label className="field">
           새 비밀번호
           <input name="password" type="password" required minLength={8} autoFocus autoComplete="new-password" placeholder="영문·숫자 섞어 8자 이상" />
@@ -288,6 +294,17 @@ export function Signup() {
     } catch (e) {
       setError(e);
     }
+  }
+  const [studentNumber, setStudentNumber] = useState("");
+  const [grade, setGrade] = useState("1");
+  const [classNumber, setClassNumber] = useState("1");
+  // 학번은 학년 한 자리, 반 두 자리, 번호 두 자리입니다. 학년과 반을 맞춰 두고, 다르면 직접 고칩니다.
+  function enterStudentNumber(value) {
+    setStudentNumber(value);
+    const [, studentGrade, studentClass] = value.match(/^([1-3])(\d{2})\d{2}$/) ?? [];
+    if (!studentGrade) return;
+    setGrade(studentGrade);
+    if (Number(studentClass) >= 1 && Number(studentClass) <= 10) setClassNumber(String(Number(studentClass)));
   }
   const [code, setCode] = useState("");
   const [codeInfo, setCodeInfo] = useState(null);
@@ -494,6 +511,7 @@ export function Signup() {
                 />
               </label>
             </div>
+            <p className="muted">영문, 숫자, 특수문자 중 두 가지 이상을 섞어 주세요. 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.</p>
           </section>
           <section className="panel stack">
             <h2>{teacher ? "선생님 정보" : "학생 정보"}</h2>
@@ -505,11 +523,11 @@ export function Signup() {
               {!teacher && <>
               <label className="field">
                 학번 <span className="required">*</span>
-                <input name="studentNumber" inputMode="numeric" required pattern="[0-9]{5}" maxLength={5} title="숫자 5자리" placeholder="20301" />
+                <input name="studentNumber" value={studentNumber} onChange={(e) => enterStudentNumber(e.target.value)} inputMode="numeric" required pattern="[0-9]{5}" maxLength={5} title="숫자 5자리" placeholder="20301" />
               </label>
               <label className="field">
                 학년
-                <select name="grade" key={codeInfo?.targetGrade ?? "all"}>
+                <select name="grade" value={codeInfo?.targetGrade ?? grade} onChange={(e) => setGrade(e.target.value)}>
                   {(codeInfo?.targetGrade ? [codeInfo.targetGrade] : [1, 2, 3]).map((n) => (
                     <option key={n} value={n}>{n}학년</option>
                   ))}
@@ -517,7 +535,7 @@ export function Signup() {
               </label>
               <label className="field">
                 반
-                <select name="classNumber">
+                <select name="classNumber" value={classNumber} onChange={(e) => setClassNumber(e.target.value)}>
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                     <option key={n} value={n}>{n}반</option>
                   ))}

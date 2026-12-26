@@ -72,7 +72,27 @@ const messagesByCode = {
 };
 
 // 가입 관련 코드는 언제나, 나머지는 서버 문구가 우리말이 아닐 때만 우리 문구로 바꿉니다.
+const messagesByText = {
+  "아이디 또는 비밀번호가 올바르지 않습니다": "아이디나 비밀번호가 달라요. 다시 확인해 주세요.",
+  "연속 문자가 포함된 비밀번호입니다": "비밀번호에 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.",
+  "흔히 사용되는 비밀번호입니다": "너무 쉬운 비밀번호예요. 다른 비밀번호를 정해 주세요.",
+};
+const fieldNames = {
+  title: "수업명", reason: "제안 사유", content: "활동 계획", targetGrades: "대상 학년",
+  desiredCapacity: "희망 정원", recommendedTeacher: "추천하는 선생님", referenceLinks: "참고 링크",
+  username: "아이디", password: "비밀번호", name: "이름", studentNo: "학번", email: "이메일",
+  signupCode: "인증번호", comment: "의견",
+};
+
 function errorMessage(error, status) {
+  if (messagesByText[error?.message]) return messagesByText[error.message];
+  // 서버는 틀린 칸을 "body.title"처럼 알려 줍니다. 어느 칸인지 이름으로 보여 줍니다.
+  const fields = Array.isArray(error?.details?.fields) ? error.details.fields : [];
+  const names = [...new Set(fields.map(({ field }) => fieldNames[field?.split(".")[1]]).filter(Boolean))];
+  if (names.length) return `다시 확인해 주세요: ${names.join(", ")}`;
+  if (status >= 500 && !hangul.test(error?.message ?? "")) {
+    return "서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
+  }
   const ours = messagesByCode[error?.code];
   if (/^ACCOUNT_|^INVALID_SIGNUP_CODE$/.test(error?.code ?? "") && ours) {
     const reason = error.code === "ACCOUNT_REJECTED" && error.details?.reason;
@@ -103,7 +123,7 @@ function proposalBody(proposal, semesterId) {
   };
 }
 
-export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
+export function createClient(baseUrl = "/api/v1", fetcher = fetch, { onSignedOut } = {}) {
   // 갱신 토큰은 한 번만 쓸 수 있어, 여러 요청이 함께 만료돼도 갱신은 한 번만 보냅니다.
   let refreshing = null;
   function refreshSession() {
@@ -147,8 +167,9 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch) {
     // 접속 쿠키는 30분 뒤 브라우저가 지웁니다. 그때 서버는 만료가 아니라 미로그인으로 답하므로 함께 갱신해 봅니다.
     const signedOut = ["TOKEN_EXPIRED", "UNAUTHORIZED"].includes(data?.error?.code);
     if (response.status === 401 && signedOut && retry && !path.startsWith("/auth/")) {
-      const refreshed = await refreshSession().then(() => true, () => false);
-      if (refreshed) return request(path, { method, body }, false);
+      const failure = await refreshSession().then(() => null, (error) => error);
+      if (!failure) return request(path, { method, body }, false);
+      if (failure.status === 401 && path !== "/users/me") onSignedOut?.();
     }
     if (!response.ok) {
       const error = new Error(errorMessage(data?.error, response.status));

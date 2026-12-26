@@ -196,6 +196,10 @@ input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.5; cursor: not
 .field legend { margin-bottom: 8px; }
 .required { color: var(--red); }
 .field-valid, .field-invalid { margin-top: 8px; font-size: 14px; font-weight: 500; }
+.text-length { display: block; margin-top: 6px; color: var(--ink-2); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
+.text-length.short { color: var(--red); }
+.draft-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
+.login-form .warning { margin-bottom: 20px; }
 .field-valid { color: var(--green); }
 .field-invalid { color: var(--red); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 20px 24px; }

@@ -1,7 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useContext, startTransition } from "react";
-import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, Navigate } from "react-router-dom";
+import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, useParams, Navigate } from "react-router-dom";
 import { service, demoMode } from "./lib/service";
 import { pathOf, trail } from "./lib/trail";
+import { cleanAddress } from "./lib/address";
+import { drafts } from "./lib/draft";
 import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
 import { Vote, Results } from "./pages/Voting";
@@ -129,13 +131,33 @@ function scrollTo(target) {
   return stop;
 }
 
+function Missing() {
+  const { pathname, search } = useLocation();
+  const address = cleanAddress(pathname);
+  if (address) return <Navigate to={address + search} replace />;
+  return <NotFound title="페이지를 찾을 수 없어요" />;
+}
+
+// 제안 번호 자리에 숫자가 아닌 것이 오면 서버에 묻지 않고 없는 화면으로 봅니다.
+function Numbered({ children }) {
+  return /^\d+$/.test(useParams().id) ? children : <Missing />;
+}
+
+// 이미 로그인한 사람이 로그인·가입 화면을 열면 하던 곳으로 보냅니다.
+function SignedOutOnly({ children }) {
+  const { user } = useContext(Auth);
+  const from = useLocation().state?.from;
+  return user ? <Navigate to={from || "/"} replace /> : children;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [expired, setExpired] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const welcomePage = pathname === "/" && !loading && !user;
+  const welcomePage = pathname === "/" && !loading && !user && !expired;
   const loginPage = pathname === "/login";
   const authPage = welcomePage || loginPage || pathname === "/signup";
   const teacher = user?.role === "TEACHER";
@@ -156,6 +178,15 @@ export default function App() {
   useEffect(() => {
     reload();
   }, []);
+  // 쓰던 중에 로그인이 풀리면 로그인 화면으로 보냅니다. 다시 로그인하면 보던 화면으로 돌아옵니다.
+  useEffect(() => {
+    const signOut = () => {
+      setExpired(true);
+      setUser(null);
+    };
+    window.addEventListener("after:signed-out", signOut);
+    return () => window.removeEventListener("after:signed-out", signOut);
+  }, []);
   useScrollPosition();
 
   // 사용자와 화면을 한 번에 바꿉니다. 따로 바꾸면 로그인 화면이나 권한 안내가 잠깐 스칩니다.
@@ -164,14 +195,18 @@ export default function App() {
     startTransition(() => {
       setUser(nextUser);
       setError(null);
+      setExpired(false);
     });
   }
   async function logout() {
     try {
       await service.logout();
+      drafts.clear(user.id);
       enter(null, "/");
     } catch (e) {
-      setError(e);
+      // 이미 풀린 로그인이면 로그아웃된 것과 같습니다.
+      if (e.status === 401) enter(null, "/");
+      else setError(e);
     }
   }
   async function switchDemo(role) {
@@ -185,7 +220,7 @@ export default function App() {
   }
 
   return (
-    <Auth.Provider value={{ user, loading, enter, switchDemo }}>
+    <Auth.Provider value={{ user, loading, expired, enter, switchDemo }}>
       <div className={`app-shell ${welcomePage ? "welcome-shell" : ""}`}>
         <a
           className="skip-link"
@@ -244,8 +279,8 @@ export default function App() {
                 )
               }
             />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
+            <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
+            <Route path="/signup" element={<SignedOutOnly><Signup /></SignedOutOnly>} />
             <Route path="/guide" element={<Guide />} />
             <Route path="/notifications" element={<Protected><Notifications /></Protected>} />
             <Route path="/my" element={<Protected role="STUDENT"><My /></Protected>} />
@@ -255,11 +290,11 @@ export default function App() {
             <Route path="/teacher" element={<Protected role="TEACHER"><Teacher /></Protected>} />
             <Route path="/admin" element={demoMode ? <Navigate to="/teacher" replace /> : <Protected role="ADMIN"><Admin /></Protected>} />
             <Route path="/proposals/new" element={<Protected role="STUDENT"><NewProposal /></Protected>} />
-            <Route path="/proposals/:id" element={<Protected><Detail /></Protected>} />
-            <Route path="/proposals/:id/edit" element={<Protected role="STUDENT"><EditProposal /></Protected>} />
-            <Route path="/proposals/:id/vote" element={<Protected role="STUDENT"><Vote /></Protected>} />
-            <Route path="/proposals/:id/result" element={<Protected><Results /></Protected>} />
-            <Route path="*" element={<NotFound title="페이지를 찾을 수 없어요" />} />
+            <Route path="/proposals/:id" element={<Numbered><Protected><Detail /></Protected></Numbered>} />
+            <Route path="/proposals/:id/edit" element={<Numbered><Protected role="STUDENT"><EditProposal /></Protected></Numbered>} />
+            <Route path="/proposals/:id/vote" element={<Numbered><Protected role="STUDENT"><Vote /></Protected></Numbered>} />
+            <Route path="/proposals/:id/result" element={<Numbered><Protected><Results /></Protected></Numbered>} />
+            <Route path="*" element={<Missing />} />
           </Routes>
         </main>
         {!authPage && user && <MainNav role={user.role} mobile />}
