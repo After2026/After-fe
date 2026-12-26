@@ -202,8 +202,8 @@ input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.5; cursor: not
 .login-form .warning { margin-bottom: 20px; }
 .field-valid { color: var(--green); }
 .field-invalid { color: var(--red); }
-.taken-help { margin-top: 4px; font-size: 14px; }
-.taken-help a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.taken-help { margin-top: 4px; color: var(--ink-2); font-size: 14px; font-weight: 400; }
+.taken-help a { display: inline-block; color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 20px 24px; }
 .choice { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; font-weight: 400; cursor: pointer; }
 .grade-options { display: flex; flex-wrap: wrap; gap: 0 20px; }
