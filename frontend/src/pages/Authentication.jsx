@@ -86,7 +86,8 @@ export function Welcome() {
 export function Login() {
   useTitle("로그인");
   const { enter, expired, switchDemo } = useContext(Auth);
-  const destination = useLocation().state?.from || "/";
+  const { state } = useLocation();
+  const destination = state?.from || "/";
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -149,6 +150,7 @@ export function Login() {
                 name="username"
                 autoComplete="username"
                 autoCapitalize="none"
+                defaultValue={state?.username}
                 required
                 placeholder="아이디 입력"
               />
@@ -162,6 +164,7 @@ export function Login() {
                   type={visible ? "text" : "password"}
                   autoComplete="current-password"
                   aria-invalid={error?.status === 401 || undefined}
+                  autoFocus={Boolean(state?.username)}
                   required
                   placeholder="비밀번호 입력"
                 />
@@ -483,6 +486,12 @@ export function Signup() {
                 {checked && (
                   <p className={checked.available ? "field-valid" : "field-invalid"}>
                     {checked.available ? "쓸 수 있는 아이디예요." : "이미 쓰고 있는 아이디예요."}
+                  </p>
+                )}
+                {checked?.available === false && (
+                  <p className="taken-help">
+                    전에 직접 만든 아이디라면 다시 가입하지 않아도 돼요.{" "}
+                    <Link to="/login" state={{ username }}>이 아이디로 로그인</Link>
                   </p>
                 )}
               </div>
