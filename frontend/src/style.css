@@ -478,6 +478,7 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .editor-actions { display: grid; gap: 8px; }
 
 /* 일정 투표: 학교에서 쓰는 ○ △ × 표기 */
+.unsent { color: var(--red); font-size: 14px; font-weight: 600; }
 .vote-hint { margin-top: 4px; color: var(--ink-2); font-size: 15px; }
 .vote-days { display: grid; gap: 24px; margin-top: 20px; }
 .vote-day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

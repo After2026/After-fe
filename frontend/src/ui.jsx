@@ -93,9 +93,10 @@ export const places = {
 };
 
 // 바로 앞에서 보던 화면으로 돌아갑니다. 주소로 바로 들어왔을 때만 to로 갑니다.
-export function BackToPrevious({ to, children }) {
+// also는 이 화면에서만 돌아갈 곳으로 치는 주소와 이름입니다.
+export function BackToPrevious({ to, also, children }) {
   const [previous] = trail.before(useLocation().key);
-  const place = places[pathOf(previous)];
+  const place = places[pathOf(previous)] ?? also?.[pathOf(previous)];
   return place ? <Back to={previous}>{place}</Back> : <Back to={to}>{children}</Back>;
 }
 

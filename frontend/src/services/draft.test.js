@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankDraft, createChoices, createDrafts } from "../lib/draft.js";
+import { blankDraft, createChoices, createDrafts, unsentAnswers } from "../lib/draft.js";
 
 test("a draft is kept per account and an empty form leaves nothing", () => {
   const saved = new Map();
@@ -62,4 +62,17 @@ test("a teacher's unfinished choices are kept per account and per proposal", () 
   });
   blocked.write(1, "accept-8", { timeSlotIds: [2] });
   assert.equal(blocked.read(1, "accept-8"), null);
+});
+
+test("only votes that differ from the submitted ones are kept", () => {
+  const slots = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(unsentAnswers({ 1: "AVAILABLE" }, {}, slots), { 1: "AVAILABLE" });
+  assert.deepEqual(unsentAnswers({ 1: "AVAILABLE", 9: "AVAILABLE" }, {}, slots), { 1: "AVAILABLE" });
+  assert.equal(unsentAnswers({ 9: "AVAILABLE" }, {}, slots), null);
+  assert.equal(unsentAnswers({ 1: "AVAILABLE" }, { 1: "AVAILABLE", 2: "UNAVAILABLE" }, slots), null);
+  assert.deepEqual(
+    unsentAnswers({ 1: "ADJUSTABLE", 2: "UNAVAILABLE" }, { 1: "AVAILABLE", 2: "UNAVAILABLE" }, slots),
+    { 1: "ADJUSTABLE", 2: "UNAVAILABLE" },
+  );
+  assert.equal(unsentAnswers(null, {}, slots), null);
 });

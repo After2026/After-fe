@@ -2,6 +2,7 @@ import { useState, useEffect, useContext } from "react";
 import { Link, useParams } from "react-router-dom";
 import { service, enrollmentWindow } from "../lib/service";
 import { isEnrollmentOpen, slotLabel, timeLabel } from "../lib/enrollmentSchedule";
+import { choices, unsentAnswers } from "../lib/draft";
 import { hasVoted } from "../lib/listing";
 import { isTeacherVote } from "../lib/proposal";
 import {
@@ -53,9 +54,14 @@ export function Vote() {
 }
 
 function VoteForm({ p, v, reload }) {
-  const [answers, setAnswers] = useState(
+  const { user } = useContext(Auth);
+  const choiceKey = `vote-${p.id}`;
+  const [sent, setSent] = useState(() =>
     Object.fromEntries((v.responses || []).map((r) => [r.slotId, r.availability])),
   );
+  // 결과를 보고 돌아와도 고르던 선택을 이어서 씁니다. 제출한 응답으로 보이지 않게 따로 알립니다.
+  const [kept] = useState(() => unsentAnswers(choices.read(user.id, choiceKey), sent, v.slots));
+  const [picked, setPicked] = useState({ ...sent, ...kept });
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   const [submitted, setSubmitted] = useState(hasVoted(v));
@@ -68,11 +74,16 @@ function VoteForm({ p, v, reload }) {
   const closed = !v.deadline || new Date(v.deadline) <= now;
   const allowed = v.canVote && !closed;
   const requiresInterest = v.requiresInterest ?? p.requiresInterest ?? (p.responsibleTeacherId == null);
+  // 투표가 끝났으면 제출하지 못한 선택은 내 응답이 아닙니다.
+  const answers = allowed ? picked : sent;
+  const unsent = kept && allowed && unsentAnswers(picked, sent, v.slots);
   const answered = v.slots.filter((s) => answers[s.id]).length;
   const complete = answered === v.slots.length;
 
   function answer(next) {
-    setAnswers((previous) => ({ ...previous, ...next }));
+    const updated = { ...picked, ...next };
+    setPicked(updated);
+    choices.write(user.id, choiceKey, unsentAnswers(updated, sent, v.slots));
     setSaved(false);
   }
 
@@ -87,6 +98,8 @@ function VoteForm({ p, v, reload }) {
           availability: answers[s.id],
         })),
       });
+      choices.write(user.id, choiceKey, null);
+      setSent(answers);
       setSaved(true);
       setSubmitted(true);
       setError(null);
@@ -157,6 +170,7 @@ function VoteForm({ p, v, reload }) {
             <h2>내 응답</h2>
             <b>{answered}/{v.slots.length}</b>
           </div>
+          {unsent && <p className="unsent">고르던 선택이에요. 아직 제출하지 않았어요.</p>}
           <div>
             <button className="block" disabled={!allowed || busy || saved || !complete}>
               {busy
@@ -221,7 +235,7 @@ export function Results() {
         const most = mostAvailable(result.slots);
         return (
           <section>
-            <BackToPrevious to={`/proposals/${id}`}>제안 상세</BackToPrevious>
+            <BackToPrevious to={`/proposals/${id}`} also={{ [`/proposals/${id}/vote`]: "일정 투표" }}>제안 상세</BackToPrevious>
             <CourseHeading p={p}>일정 투표 결과 · {result.totalRespondents}명 응답</CourseHeading>
             <div className="results-layout">
               <section className="panel" aria-label="후보 시간별 결과">

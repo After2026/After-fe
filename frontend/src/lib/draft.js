@@ -44,7 +44,7 @@ export function createDrafts(storage) {
 
 export const drafts = createDrafts(() => window.sessionStorage);
 
-// 선생님이 제안을 처리하며 고르던 값(후보 시간·마감·확정할 시간). 제안마다 따로, 계정별로 이 탭에만 남깁니다.
+// 끝내기 전에 고르던 값(선생님의 후보 시간·마감·확정할 시간, 학생의 일정 투표). 제안마다 따로, 계정별로 이 탭에만 남깁니다.
 const CHOICES = "after.choices.";
 
 export function createChoices(storage) {
@@ -64,3 +64,11 @@ export function createChoices(storage) {
 }
 
 export const choices = createChoices(() => window.sessionStorage);
+
+// 고르던 투표 가운데 지금도 있는 시간의 것만 돌려줍니다. 이미 제출한 응답과 같으면 보관할 것이 없으므로 null입니다.
+export function unsentAnswers(answers, sent, slots) {
+  const kept = Object.fromEntries(
+    slots.filter(({ id }) => answers?.[id]).map(({ id }) => [id, answers[id]]),
+  );
+  return Object.keys(kept).some((id) => kept[id] !== sent[id]) ? kept : null;
+}
