@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { statuses, categories, enrollmentWindow } from "./lib/service";
 import { pathOf, trail } from "./lib/trail";
 import { posterArt } from "./lib/poster";
+import { dueLabel } from "./lib/deadline";
 import { isTeacherVote } from "./lib/proposal";
 import { isEnrollmentOpen, slotLabel } from "./lib/enrollmentSchedule";
 import PosterArt from "./PosterArt";
@@ -299,6 +300,12 @@ export function Tag({ p }) {
   return <span className={`tag ${status}`}>{label}</span>;
 }
 
+// 마감이 가까울 때만 나옵니다.
+export function Due({ at }) {
+  const label = dueLabel(at);
+  return label && <><b className="due">{label}</b> </>;
+}
+
 export function Progress({ value, max = 20 }) {
   return (
     <div className="progress">
@@ -372,7 +379,7 @@ export function Card({ p, interested = false, ownProposal = false, vote }) {
         </p>
         {voting ? (
           <>
-            <p className="card-task"><VoteDeadline vote={vote} deadline={p.voteDeadline} /></p>
+            <p className="card-task"><Due at={p.voteDeadline} /><VoteDeadline vote={vote} deadline={p.voteDeadline} /></p>
             <small>{p.proposerName} 제안 · 관심 {p.interestCount}명</small>
           </>
         ) : (
@@ -383,7 +390,8 @@ export function Card({ p, interested = false, ownProposal = false, vote }) {
               {showGoal && <> · <span>개설 목표 {p.threshold}명</span></>}
             </p>
             <small>
-              {p.proposerName} 제안{p.surveyDeadline && ` · ${date(p.surveyDeadline, true)} 마감`}
+              <Due at={p.surveyDeadline} />
+              {p.proposerName} 제안{p.surveyDeadline && <> · <span>{date(p.surveyDeadline, true)} 마감</span></>}
             </small>
           </>
         )}

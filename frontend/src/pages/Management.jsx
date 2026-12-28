@@ -394,6 +394,8 @@ export function Enrollments() {
 // 선생님이 먼저 할 일이 위로 오도록 놓은 순서
 const teacherStages = ["시간 확정 대기", "접수 대기", "투표 진행 중", "개설 확정"];
 
+const teacherTodo = teacherStages.slice(0, 2);
+
 function teacherStage(proposal, now) {
   if (proposal.status === "SUBMITTED" || proposal.awaitingTeacher) return "접수 대기";
   if (isConfirmedCourse(proposal)) return "개설 확정";
@@ -464,7 +466,7 @@ export function Teacher() {
               {groups.length > 0 && <nav aria-label="제안 목록">
                 {groups.map(([stage, proposals]) => (
                   <section key={stage}>
-                    <h2>{stage} <small>{proposals.length}</small></h2>
+                    <h2>{stage} <small className={teacherTodo.includes(stage) ? "count" : undefined}>{proposals.length}</small></h2>
                     {proposals.map((proposal) => (
                       <Link
                         className="review-item"
@@ -548,6 +550,7 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
       <div role="status">
         {message && <p className="success">{message}</p>}
       </div>
+      <ProposalContent proposal={proposal} />
       {stage === "접수 대기" && <AcceptProposal proposal={proposal} onSaved={onSaved} />}
       {stage === "투표 진행 중" && <CloseProposalVote proposal={proposal} onSaved={onSaved} />}
       {stage === "시간 확정 대기" && <ConfirmProposal proposal={proposal} onSaved={onSaved} />}
@@ -558,8 +561,27 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
           <Link className="text-link" to="/courses">개설 확정 수업 보기</Link>
         </section>
       )}
-      <article className="panel teacher-proposal">
-        <h2>제안 내용</h2>
+    </div>
+  );
+}
+
+// 맡기 전에 먼저 읽을 내용. 좁은 화면에서는 긴 내용을 접어, 바로 아래 할 일이 밀려나지 않게 합니다.
+function ProposalContent({ proposal }) {
+  const ref = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  useEffect(() => {
+    const text = ref.current;
+    const observer = new ResizeObserver(() => {
+      if (!open) setClipped([...text.querySelectorAll("p")].some((p) => p.scrollHeight > p.clientHeight + 1));
+    });
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [open]);
+  return (
+    <article className="panel teacher-proposal">
+      <h2 className="visually-hidden">제안 내용</h2>
+      <div className={open ? "proposal-text open" : "proposal-text"} id="proposal-text" ref={ref}>
         <h3>제안 사유</h3>
         <p className="preline">{proposal.description}</p>
         {proposal.activityPlan && (
@@ -568,9 +590,16 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
             <p className="preline">{proposal.activityPlan}</p>
           </>
         )}
+      </div>
+      <div className="proposal-links">
+        {(clipped || open) && (
+          <button type="button" className="link-button" aria-expanded={open} aria-controls="proposal-text" onClick={() => setOpen(!open)}>
+            {open ? "내용 접기" : "내용 모두 보기"}
+          </button>
+        )}
         <Link className="text-link" to={`/proposals/${proposal.id}`}>제안 상세 보기</Link>
-      </article>
-    </div>
+      </div>
+    </article>
   );
 }
 

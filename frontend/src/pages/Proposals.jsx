@@ -21,6 +21,7 @@ import {
   ErrorBox,
   Notice,
   Tag,
+  Due,
   Card,
   Thumb,
   Poster,
@@ -94,7 +95,7 @@ export function Home() {
         <div className="listing-actions">
           <Link className="button" to="/proposals/new">
             <Icon name="plus" />
-            <span>새 수업 <span className="wide-only">제안하기</span></span>
+            <span><span className="wide-only">새 수업 </span>제안하기</span>
           </Link>
         </div>
       </div>
@@ -201,7 +202,7 @@ function NextVote({ votes }) {
       {next ? (
         <>
           <h2>{next.title}</h2>
-          <p><b>내 투표 전</b> <span>{date(next.voteDeadline)}까지</span></p>
+          <p><Due at={next.voteDeadline} /><b className="todo">내 투표 전</b> <span>{date(next.voteDeadline)}까지</span></p>
           {waiting.length > 1 && <Link className="text-link" to="/my">다른 투표 {waiting.length - 1}건</Link>}
           <Link className="button small" to={`/proposals/${next.id}/vote`}>투표하기</Link>
         </>

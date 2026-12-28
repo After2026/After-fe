@@ -20,9 +20,9 @@ import {
 } from "../ui";
 
 const options = [
-  ["AVAILABLE", "가능", "수업에 참여할 수 있어요"],
-  ["ADJUSTABLE", "조정 가능", "일정을 옮기면 참여할 수 있어요"],
-  ["UNAVAILABLE", "불가능", "참여하기 어려워요"],
+  ["AVAILABLE", "가능"],
+  ["ADJUSTABLE", "조정 가능"],
+  ["UNAVAILABLE", "불가능"],
 ];
 
 export function Vote() {
@@ -128,11 +128,12 @@ function VoteForm({ p, v, reload }) {
                   : "수업 대상 학년 학생만 투표할 수 있어요."}
             </p>
           )}
+          <p className="vote-hint"><b>조정 가능</b>: 일정을 옮기면 참여할 수 있어요</p>
           <div className="vote-days">
             {v.slots.map((slot) => (
               <div className="vote-day" role="radiogroup" aria-labelledby={`slot-${slot.id}`} key={slot.id}>
                 <h3 id={`slot-${slot.id}`}>{slotLabel(slot)}</h3>
-                {options.map(([value, label, text]) => (
+                {options.map(([value, label]) => (
                   <label className={`vote-option ${value}`} key={value}>
                     <input
                       type="radio"
@@ -144,7 +145,6 @@ function VoteForm({ p, v, reload }) {
                     <Mark value={value} />
                     <span>
                       <b>{label}</b>
-                      <small>{text}</small>
                     </span>
                   </label>
                 ))}

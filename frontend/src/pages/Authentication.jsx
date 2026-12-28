@@ -4,12 +4,14 @@ import { service, demoMode } from "../lib/service";
 import { Auth, Logo, ErrorBox, Icon, useTitle } from "../ui";
 import WeekTimetable from "../WeekTimetable";
 import PosterWall from "../PosterWall";
+import PixelIcon from "../PixelIcon";
 import { DocumentButton } from "./Terms";
 
 const welcomeSteps = [
-  ["제안", "듣고 싶은 수업을 올리고 관심을 모아요."],
-  ["일정 투표", "선생님이 맡으면 대상 학년이 가능한 시간에 투표해요."],
-  ["개설 확정 · 수강신청", "선생님이 정한 시간을 보고 신청해요."],
+  ["제안", "듣고 싶은 수업을 올리고 관심을 모아요.", "paper"],
+  ["일정 투표", "선생님이 맡으면 대상 학년이 가능한 시간에 투표해요.", "ballot"],
+  ["개설 확정", "선생님이 투표 결과를 보고 수업 시간을 정해요.", "calendar"],
+  ["수강신청", "신청일에 시간표에서 골라 신청해요.", "cursor"],
 ];
 
 const loginSteps = [
@@ -20,9 +22,10 @@ const loginSteps = [
 
 function AfterSteps({ steps }) {
   return (
-    <ol className="after-steps">
-      {steps.map(([title, description]) => (
+    <ol className={steps[0][2] ? "after-steps pictured" : "after-steps"}>
+      {steps.map(([title, description, icon]) => (
         <li key={title}>
+          {icon && <PixelIcon name={icon} />}
           <b>{title}</b>
           <span>{description}</span>
         </li>
@@ -31,10 +34,28 @@ function AfterSteps({ steps }) {
   );
 }
 
+// 체험판에서는 로그인할 수 없어서 체험을 앞에 둡니다. 로그인은 머리말에 있습니다.
+function WelcomeActions() {
+  const { switchDemo } = useContext(Auth);
+  return (
+    <div className="welcome-actions">
+      {demoMode ? (
+        <>
+          <button type="button" className="button" onClick={() => switchDemo("STUDENT")}>학생으로 체험하기</button>
+          <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>선생님으로 체험하기</button>
+        </>
+      ) : (
+        <>
+          <Link className="button" to="/login">로그인하기</Link>
+          <Link className="button quiet" to="/guide">이용 안내 보기</Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Welcome() {
   useTitle();
-  const { switchDemo } = useContext(Auth);
-
   return (
     <section className="welcome-page">
       <div className="welcome-hero">
@@ -48,20 +69,7 @@ export function Welcome() {
             수업을 제안하고 친구들과 가능한 시간에 투표하세요. 시간이 정해지면
             수강신청이 열려요.
           </p>
-          <div className="welcome-actions">
-            {/* 체험판에서는 로그인할 수 없어서 체험을 앞에 둡니다. 로그인은 머리말에 있습니다. */}
-            {demoMode ? (
-              <>
-                <button type="button" className="button" onClick={() => switchDemo("STUDENT")}>학생으로 체험하기</button>
-                <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>선생님으로 체험하기</button>
-              </>
-            ) : (
-              <>
-                <Link className="button" to="/login">로그인하기</Link>
-                <Link className="button quiet" to="/guide">이용 안내 보기</Link>
-              </>
-            )}
-          </div>
+          <WelcomeActions />
         </div>
         <PosterWall />
       </div>
@@ -72,6 +80,13 @@ export function Welcome() {
         </section>
         <WeekTimetable />
       </div>
+      <section className="welcome-end">
+        <div>
+          <h2>어떤 수업을 듣고 싶나요?</h2>
+          <WelcomeActions />
+        </div>
+        <PixelIcon name="cursor" />
+      </section>
     </section>
   );
 }
