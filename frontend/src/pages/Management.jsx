@@ -4,8 +4,9 @@ import { service, demoMode, enrollmentWindow } from "../lib/service";
 import PosterArt from "../PosterArt";
 import { clockTime, groupByDay, isEnrollmentOpen, slotLabel, timeLabel } from "../lib/enrollmentSchedule";
 import { choices } from "../lib/draft";
+import { focusIsLost, returnFocusTo } from "../lib/focus";
 import { isConfirmedCourse, isPending } from "../lib/proposal";
-import { enrollmentState, isHeld, withMyCourses } from "../lib/enrollment";
+import { enrollmentState, isHeld, overlapsHeld, withMyCourses } from "../lib/enrollment";
 import {
   Back,
   Icon,
@@ -339,12 +340,7 @@ export function Enrollments() {
                               picked={String(c.id) === picked}
                               open={open}
                               full={demoMode && held.length >= 2}
-                              overlaps={held.some(
-                                (e) =>
-                                  e.proposalId !== c.id &&
-                                  e.courseTime &&
-                                  timeLabel(e.courseTime) === timeLabel(c.courseTime),
-                              )}
+                              overlaps={overlapsHeld(c, held)}
                               busy={busy}
                               onAct={act}
                             />
@@ -431,13 +427,23 @@ export function Teacher() {
   const selected = params.get("id");
   const chosen = queue.data?.find((proposal) => String(proposal.id) === selected);
   const [message, setMessage] = useState("");
+  // 링크로 바로 연 제안에서 목록으로 나오면 되돌아갈 기록이 없습니다. 보던 제안에 초점을 둡니다.
+  const page = useRef(null);
+  const last = useRef(selected);
+  useEffect(() => {
+    const left = last.current;
+    last.current = selected;
+    if (selected !== null || left === null || !focusIsLost()) return;
+    const item = page.current.querySelector(`.review-item[href$="?id=${CSS.escape(left)}"]`);
+    if (item) returnFocusTo(item);
+  }, [selected]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <section className={selected !== null ? "teacher-page chosen" : "teacher-page"}>
+    <section className={selected !== null ? "teacher-page chosen" : "teacher-page"} ref={page}>
       <div className="page-heading">
         <div>
           <h1>제안 접수 및 일정 확정</h1>
@@ -550,7 +556,7 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
       <div role="status">
         {message && <p className="success">{message}</p>}
       </div>
-      <ProposalContent proposal={proposal} />
+      <ProposalContent proposal={proposal} picksTime={teacherTodo.includes(stage)} />
       {stage === "접수 대기" && <AcceptProposal proposal={proposal} onSaved={onSaved} />}
       {stage === "투표 진행 중" && <CloseProposalVote proposal={proposal} onSaved={onSaved} />}
       {stage === "시간 확정 대기" && <ConfirmProposal proposal={proposal} onSaved={onSaved} />}
@@ -566,7 +572,7 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
 }
 
 // 맡기 전에 먼저 읽을 내용. 좁은 화면에서는 긴 내용을 접어, 바로 아래 할 일이 밀려나지 않게 합니다.
-function ProposalContent({ proposal }) {
+function ProposalContent({ proposal, picksTime }) {
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
   const [clipped, setClipped] = useState(false);
@@ -578,6 +584,11 @@ function ProposalContent({ proposal }) {
     observer.observe(text);
     return () => observer.disconnect();
   }, [open]);
+  function goToTimes() {
+    const panel = ref.current.closest("article").nextElementSibling;
+    panel.scrollIntoView({ block: "start" });
+    panel.querySelector("input:not(:disabled)")?.focus({ preventScroll: true });
+  }
   return (
     <article className="panel teacher-proposal">
       <h2 className="visually-hidden">제안 내용</h2>
@@ -594,10 +605,11 @@ function ProposalContent({ proposal }) {
       <div className="proposal-links">
         {(clipped || open) && (
           <button type="button" className="link-button" aria-expanded={open} aria-controls="proposal-text" onClick={() => setOpen(!open)}>
-            {open ? "내용 접기" : "내용 모두 보기"}
+            {open ? "접기" : "모두 보기"}
           </button>
         )}
         <Link className="text-link" to={`/proposals/${proposal.id}`}>제안 상세 보기</Link>
+        {picksTime && <button type="button" className="link-button to-times" onClick={goToTimes}>시간 고르기</button>}
       </div>
     </article>
   );
@@ -716,10 +728,10 @@ function AcceptProposal({ proposal, onSaved }) {
               />
             </label>
             {error && <ErrorBox error={error} />}
-            <button disabled={busy || !timeSlotIds.length || !deadline}>
+            <button disabled={busy || !timeSlotIds.length || !isLater(deadline)}>
               {busy
                 ? "맡는 중…"
-                : !timeSlotIds.length ? "후보 시간을 골라 주세요" : !deadline ? "마감 일시를 정해 주세요" : "제안 맡고 투표 열기"}
+                : !timeSlotIds.length ? "후보 시간을 골라 주세요" : !deadline ? "마감 일시를 정해 주세요" : !isLater(deadline) ? "지금보다 늦은 마감으로 정해 주세요" : "제안 맡고 투표 열기"}
             </button>
             <p className="under-button">맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작돼요.</p>
           </form>

@@ -18,3 +18,16 @@ export function cleanAddress(pathname) {
 export function isProposalNumber(id) {
   return /^[1-9]\d{0,9}$/.test(id ?? "") && Number(id) <= 2147483647;
 }
+
+const studentOnly = /^\/(my|enrollments|proposals\/new|proposals\/\d+\/(edit|vote))$/;
+
+// 체험을 고르면 열 화면. 공유받은 주소로 왔으면 그 화면을, 고른 역할로 볼 수 없는 화면이면 첫 화면을 엽니다.
+export function demoDestination(role, from) {
+  const home = role === "TEACHER" ? "/teacher" : "/";
+  if (!from) return home;
+  const { pathname, search = "" } = from;
+  const closed = role === "TEACHER"
+    ? pathname === "/" || studentOnly.test(pathname)
+    : pathname === "/teacher";
+  return closed ? home : pathname + search;
+}

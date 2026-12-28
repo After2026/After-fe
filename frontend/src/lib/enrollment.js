@@ -1,3 +1,5 @@
+import { timeLabel } from "./enrollmentSchedule.js";
+
 // 신청 기록의 상태. 접수 대기는 아직 자리가 정해지지 않은 신청이라 확정과 나눠 보여 줍니다.
 const labels = {
   PENDING: "접수 대기",
@@ -7,7 +9,9 @@ const labels = {
 };
 const heldCourses = ["CONFIRMED", "ENROLLING", "RUNNING"];
 
-export function enrollmentState({ status, courseStatus }) {
+// 서버는 끝난 학기의 수업도 계속 "운영 중"으로 두므로, 학기가 끝났는지를 먼저 봅니다.
+export function enrollmentState({ status, courseStatus, semesterEnded }) {
+  if (semesterEnded) return "ENDED";
   if (["REJECTED", "CANCELLED"].includes(status)) return status;
   if (courseStatus && !heldCourses.includes(courseStatus)) return courseStatus === "CLOSED" ? "CLOSED" : "ENDED";
   return status === "PENDING" ? "PENDING" : "CONFIRMED";
@@ -37,4 +41,14 @@ export function withMyCourses(courses, enrollments, details = []) {
       };
     }),
   ];
+}
+
+// 같은 시간에 이미 신청한 수업이 있는지. 서버는 같은 학기끼리만 겹친다고 보므로, 서버가 아니라고 하면 막지 않습니다.
+export function overlapsHeld(course, held) {
+  return course.hasTimeConflict !== false && held.some(
+    (enrollment) =>
+      enrollment.proposalId !== course.id &&
+      enrollment.courseTime &&
+      timeLabel(enrollment.courseTime) === timeLabel(course.courseTime),
+  );
 }

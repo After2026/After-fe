@@ -196,7 +196,7 @@ function NextVote({ votes }) {
   const waiting = (votes.data ?? []).filter(({ voted }) => voted === false).map(({ proposal }) => proposal);
   const unknown = (votes.data ?? []).filter(({ error }) => error).length;
   const [next] = waiting;
-  if (!next && !reserved) return null;
+  if (!next && !reserved && !unknown) return null;
   return (
     <section className={`next-vote ${next ? "" : "idle"}`} aria-label="아직 하지 않은 일정 투표">
       {next ? (

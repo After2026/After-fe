@@ -2,7 +2,8 @@ import { useState, useEffect, useLayoutEffect, useContext, startTransition } fro
 import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, useParams, Navigate } from "react-router-dom";
 import { service, demoMode } from "./lib/service";
 import { pathOf, trail } from "./lib/trail";
-import { cleanAddress, isProposalNumber } from "./lib/address";
+import { cleanAddress, isProposalNumber, demoDestination } from "./lib/address";
+import { returnFocusTo } from "./lib/focus";
 import { choices, drafts } from "./lib/draft";
 import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
@@ -193,15 +194,7 @@ function useReturnFocus() {
         const free = [document.body, main, null].includes(document.activeElement);
         const link = links(target.href)[target.nth];
         if (free && !link) return;
-        if (free) {
-          link.focus({ preventScroll: true });
-          // 처리한 제안처럼 목록에서 자리가 바뀐 항목은, 보던 위치를 되살린 다음 그 항목까지 옮깁니다.
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            const { top, bottom } = link.getBoundingClientRect();
-            const hidden = top < 0 || bottom > window.innerHeight - 64;
-            if (hidden && document.activeElement === link) link.scrollIntoView({ block: "center" });
-          }));
-        }
+        if (free) returnFocusTo(link);
         stop();
       };
       const observer = new MutationObserver(restore);
@@ -248,7 +241,8 @@ export default function App() {
   const [error, setError] = useState(null);
   const [expired, setExpired] = useState(false);
   const [unverified, setUnverified] = useState(null);
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const navigate = useNavigate();
   const welcomePage = pathname === "/" && !loading && !user && !expired && !unverified;
   const loginPage = pathname === "/login";
@@ -307,8 +301,10 @@ export default function App() {
   async function switchDemo(role) {
     if (!demoMode) return;
     try {
-      if (role === "TEACHER") enter(await service.startTeacherDemo(), "/teacher");
-      else enter(await service.startDemo(), "/");
+      // 처음 들어온 사람은 받은 링크로 보내고, 보던 중에 역할만 바꾸면 그 역할의 첫 화면을 엽니다.
+      const from = user ? null : location.state?.from ?? (welcomePage ? location : null);
+      const started = role === "TEACHER" ? await service.startTeacherDemo() : await service.startDemo();
+      enter(started, demoDestination(role, from));
     } catch (e) {
       setError(e);
     }
