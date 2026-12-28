@@ -22,14 +22,15 @@ function isWritten(draft) {
   );
 }
 
+function quietly(action) {
+  try {
+    return action();
+  } catch {
+    return null;
+  }
+}
+
 export function createDrafts(storage) {
-  const quietly = (action) => {
-    try {
-      return action();
-    } catch {
-      return null;
-    }
-  };
   return {
     read: (userId) => quietly(() => JSON.parse(storage().getItem(PREFIX + userId))),
     write: (userId, draft) =>
@@ -42,3 +43,24 @@ export function createDrafts(storage) {
 }
 
 export const drafts = createDrafts(() => window.sessionStorage);
+
+// 선생님이 제안을 처리하며 고르던 값(후보 시간·마감·확정할 시간). 제안마다 따로, 계정별로 이 탭에만 남깁니다.
+const CHOICES = "after.choices.";
+
+export function createChoices(storage) {
+  const all = (userId) => quietly(() => JSON.parse(storage().getItem(CHOICES + userId))) ?? {};
+  return {
+    read: (userId, key) => all(userId)[key] ?? null,
+    // 값이 없으면 지웁니다.
+    write: (userId, key, value) =>
+      quietly(() => {
+        const { [key]: _, ...rest } = all(userId);
+        const next = value ? { ...rest, [key]: value } : rest;
+        if (Object.keys(next).length) storage().setItem(CHOICES + userId, JSON.stringify(next));
+        else storage().removeItem(CHOICES + userId);
+      }),
+    clear: (userId) => quietly(() => storage().removeItem(CHOICES + userId)),
+  };
+}
+
+export const choices = createChoices(() => window.sessionStorage);

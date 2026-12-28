@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankDraft, createDrafts } from "../lib/draft.js";
+import { blankDraft, createChoices, createDrafts } from "../lib/draft.js";
 
 test("a draft is kept per account and an empty form leaves nothing", () => {
   const saved = new Map();
@@ -39,4 +39,27 @@ test("a draft without a title keeps every changed field", () => {
   }
   drafts.write(1, { ...blankDraft, targetGrades: [2, 1] });
   assert.equal(drafts.read(1), null);
+});
+
+test("a teacher's unfinished choices are kept per account and per proposal", () => {
+  const saved = new Map();
+  const choices = createChoices(() => ({
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+    removeItem: (key) => saved.delete(key),
+  }));
+  choices.write(1, "accept-8", { timeSlotIds: [2] });
+  choices.write(1, "accept-9", { timeSlotIds: [1] });
+  assert.deepEqual(choices.read(1, "accept-8"), { timeSlotIds: [2] });
+  assert.equal(choices.read(2, "accept-8"), null);
+  choices.write(1, "accept-8", null);
+  assert.equal(choices.read(1, "accept-8"), null);
+  assert.deepEqual(choices.read(1, "accept-9"), { timeSlotIds: [1] });
+  choices.clear(1);
+  assert.equal(saved.size, 0);
+  const blocked = createChoices(() => {
+    throw new Error("blocked");
+  });
+  blocked.write(1, "accept-8", { timeSlotIds: [2] });
+  assert.equal(blocked.read(1, "accept-8"), null);
 });

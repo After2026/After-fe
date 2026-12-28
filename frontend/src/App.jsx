@@ -3,7 +3,7 @@ import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, usePa
 import { service, demoMode } from "./lib/service";
 import { pathOf, trail } from "./lib/trail";
 import { cleanAddress, isProposalNumber } from "./lib/address";
-import { drafts } from "./lib/draft";
+import { choices, drafts } from "./lib/draft";
 import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
 import { Vote, Results } from "./pages/Voting";
@@ -288,6 +288,7 @@ export default function App() {
     try {
       await service.logout();
       drafts.clear(user.id);
+      choices.clear(user.id);
       enter(null, "/");
     } catch (e) {
       // 이미 풀린 로그인이면 로그아웃된 것과 같습니다.

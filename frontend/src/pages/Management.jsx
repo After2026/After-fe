@@ -3,6 +3,7 @@ import { useState, useContext, useEffect, useRef } from "react";
 import { service, demoMode, enrollmentWindow } from "../lib/service";
 import PosterArt from "../PosterArt";
 import { clockTime, groupByDay, isEnrollmentOpen, slotLabel, timeLabel } from "../lib/enrollmentSchedule";
+import { choices } from "../lib/draft";
 import { isConfirmedCourse, isPending } from "../lib/proposal";
 import { enrollmentState, isHeld, withMyCourses } from "../lib/enrollment";
 import {
@@ -606,16 +607,30 @@ function suggestedDeadline() {
   return `${seoul.toISOString().slice(0, 10)}T18:00`;
 }
 
+const isLater = (deadline) => new Date(`${deadline}+09:00`).getTime() > Date.now();
+
 function AcceptProposal({ proposal, onSaved }) {
+  const { user } = useContext(Auth);
+  const choiceKey = `accept-${proposal.id}`;
+  // 상세나 다른 제안을 보고 돌아와도 고르던 값을 이어서 씁니다.
+  const [kept] = useState(() => choices.read(user.id, choiceKey));
   const slots = useResource(() => service.timeSlots());
-  const [timeSlotIds, setTimeSlotIds] = useState([]);
-  const [deadline, setDeadline] = useState(suggestedDeadline);
+  const [picked, setPicked] = useState(kept?.timeSlotIds ?? []);
+  const [deadline, setDeadline] = useState(() => isLater(kept?.deadline) ? kept.deadline : suggestedDeadline());
+  // 그사이 없어진 후보는 고른 것으로 치지 않습니다.
+  const timeSlotIds = picked.filter((id) => slots.data?.items.some((slot) => (slot.timeSlotId ?? slot.id) === id));
+  function keep(nextIds, nextDeadline) {
+    setPicked(nextIds);
+    setDeadline(nextDeadline);
+    const changed = nextIds.length > 0 || nextDeadline !== suggestedDeadline();
+    choices.write(user.id, choiceKey, changed ? { timeSlotIds: nextIds, deadline: nextDeadline } : null);
+  }
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault();
     const voteEndAt = new Date(`${deadline}+09:00`);
-    if (!Number.isFinite(voteEndAt.getTime()) || voteEndAt.getTime() <= Date.now()) {
+    if (!isLater(deadline)) {
       setError("지금보다 늦은 마감 일시를 골라 주세요.");
       return;
     }
@@ -626,6 +641,7 @@ function AcceptProposal({ proposal, onSaved }) {
         timeSlotIds,
         voteEndAt: voteEndAt.toISOString(),
       });
+      choices.write(user.id, choiceKey, null);
       onSaved(updated, `제안을 맡았어요. ${gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 시작됐어요.`);
     } catch (error) {
       setError(error);
@@ -635,7 +651,6 @@ function AcceptProposal({ proposal, onSaved }) {
   return (
     <section className="panel">
       <h2>제안 맡기</h2>
-      <p>제안을 맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작돼요.</p>
       <Resource resource={slots}>
         {({ items }) => items.length ? (
           <form className="stack" onSubmit={submit}>
@@ -650,9 +665,10 @@ function AcceptProposal({ proposal, onSaved }) {
                       <input
                         type="checkbox"
                         checked={selected}
-                        onChange={() => setTimeSlotIds((previous) => selected
-                          ? previous.filter((value) => value !== id)
-                          : [...previous, id])}
+                        onChange={() => keep(
+                          selected ? timeSlotIds.filter((value) => value !== id) : [...timeSlotIds, id],
+                          deadline,
+                        )}
                       />
                       {slotLabel(slot)}
                     </label>
@@ -667,7 +683,7 @@ function AcceptProposal({ proposal, onSaved }) {
                 required
                 disabled={busy}
                 value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
+                onChange={(event) => keep(timeSlotIds, event.target.value)}
               />
             </label>
             {error && <ErrorBox error={error} />}
@@ -676,6 +692,7 @@ function AcceptProposal({ proposal, onSaved }) {
                 ? "맡는 중…"
                 : timeSlotIds.length ? "제안 맡고 투표 열기" : "후보 시간을 골라 주세요"}
             </button>
+            <p className="under-button">맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작돼요.</p>
           </form>
         ) : <p className="muted">선택할 수 있는 후보 시간이 없어요.</p>}
       </Resource>
@@ -684,8 +701,13 @@ function AcceptProposal({ proposal, onSaved }) {
 }
 
 function ConfirmProposal({ proposal, onSaved }) {
+  const { user } = useContext(Auth);
+  const choiceKey = `confirm-${proposal.id}`;
   const result = useResource(() => service.result(proposal.id), [proposal.id]);
-  const [timeSlotId, setTimeSlotId] = useState(null);
+  const [picked, setPicked] = useState(() => choices.read(user.id, choiceKey)?.timeSlotId ?? null);
+  const timeSlotId = result.data?.slots.some(
+    (slot) => slot.isActive !== false && (slot.timeSlotId ?? slot.id) === picked,
+  ) ? picked : null;
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   async function submit(event) {
@@ -694,6 +716,7 @@ function ConfirmProposal({ proposal, onSaved }) {
     setError(null);
     try {
       const updated = await service.confirmProposal(proposal.id, { timeSlotId });
+      choices.write(user.id, choiceKey, null);
       onSaved(updated, "수업 시간을 확정하고 개설했어요.");
     } catch (error) {
       setError(error);
@@ -722,7 +745,10 @@ function ConfirmProposal({ proposal, onSaved }) {
                       name="confirmed-slot"
                       type="radio"
                       checked={timeSlotId === id}
-                      onChange={() => setTimeSlotId(id)}
+                      onChange={() => {
+                        setPicked(id);
+                        choices.write(user.id, choiceKey, { timeSlotId: id });
+                      }}
                     />
                     <div>
                       <SlotResult slot={slot} total={totalRespondents} most={slot.id === mostAvailable(slots)} />
