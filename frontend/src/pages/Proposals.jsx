@@ -44,7 +44,7 @@ export function Home() {
   );
   const student = user?.role === "STUDENT";
   const votes = useResource(async () => (student ? loadVotableProposals() : []));
-  const votesReady = useSettledOrLate(!votes.loading);
+  const ready = useSettledOrLate(!votes.loading);
   const [params, setParams] = useSearchParams();
   const [listing, setListing] = useState(() => readListing(params, categories));
   const { q: query, category, statuses: selectedStatuses, grades: selectedGrades } = listing;
@@ -98,9 +98,8 @@ export function Home() {
           </Link>
         </div>
       </div>
-      {votes.data ? <NextVote votes={votes.data} /> : votes.error && (
-        <ErrorBox error="투표할 수업이 있는지 확인하지 못했어요." retry={votes.reload} />
-      )}
+      {!ready ? <p role="status" className="loading">불러오는 중…</p> : <>
+      {student && <NextVote votes={votes} />}
       <div className="filters" role="group" aria-label="수업 찾기">
         <form
           className="search"
@@ -155,7 +154,7 @@ export function Home() {
           />
         </div>
       </div>
-      {!votesReady ? <p role="status" className="loading">불러오는 중…</p> : <ProposalList
+      <ProposalList
         key={JSON.stringify([query, category, selectedStatuses, selectedGrades])}
         filters={listing}
         filtered={Boolean(query || category || extraCount)}
@@ -171,13 +170,14 @@ export function Home() {
           setQ("");
           change(noFilters);
         }}
-      />}
+      />
+      </>}
     </section>
   );
 }
 
-// 목록이 뜬 뒤에 위쪽 안내가 끼어들어 화면이 밀리지 않게 잠깐 기다립니다. 늦으면 목록부터 보여 줍니다.
-function useSettledOrLate(settled, limit = 800) {
+// 투표 안내를 넣을지 정한 뒤에 화면을 그립니다. 늦으면 기다리지 않고, 안내 자리를 잡아 둔 채 보여 줍니다.
+function useSettledOrLate(settled, limit = 300) {
   const [ready, setReady] = useState(settled);
   useEffect(() => {
     if (ready) return;
@@ -188,20 +188,36 @@ function useSettledOrLate(settled, limit = 800) {
   return ready || settled;
 }
 
-// 아직 응답하지 않은 투표 가운데 가장 먼저 끝나는 것. 목록보다 먼저 보여 줍니다.
+// 아직 응답하지 않은 투표 가운데 가장 먼저 끝나는 것 한 줄.
+// 한번 자리를 차지하면 할 투표가 없어도 접지 않습니다. 보고 있던 목록이 움직이기 때문입니다.
 function NextVote({ votes }) {
-  const waiting = votes.filter(({ voted }) => voted === false).map(({ proposal }) => proposal);
+  const [reserved] = useState(!votes.data);
+  const waiting = (votes.data ?? []).filter(({ voted }) => voted === false).map(({ proposal }) => proposal);
+  const unknown = (votes.data ?? []).filter(({ error }) => error).length;
   const [next] = waiting;
-  if (!next) return null;
+  if (!next && !reserved) return null;
   return (
-    <section className="panel next-vote" aria-label="아직 하지 않은 일정 투표">
-      <Thumb p={next} />
-      <div>
-        <h2>{next.title}</h2>
-        <p><b>내 투표 전</b> · <span>{date(next.voteDeadline)}까지</span></p>
-      </div>
-      {waiting.length > 1 && <Link className="text-link" to="/my">다른 투표 {waiting.length - 1}건</Link>}
-      <Link className="button" to={`/proposals/${next.id}/vote`}>투표하기</Link>
+    <section className={`next-vote ${next ? "" : "idle"}`} aria-label="아직 하지 않은 일정 투표">
+      {next ? (
+        <>
+          <h2>{next.title}</h2>
+          <p><b>내 투표 전</b> <span>{date(next.voteDeadline)}까지</span></p>
+          {waiting.length > 1 && <Link className="text-link" to="/my">다른 투표 {waiting.length - 1}건</Link>}
+          <Link className="button small" to={`/proposals/${next.id}/vote`}>투표하기</Link>
+        </>
+      ) : (
+        <>
+          <p role="status">
+            {votes.error
+              ? "내 투표를 확인하지 못했어요"
+              : !votes.data
+                ? "내 투표를 확인하는 중…"
+                : unknown ? `확인하지 못한 투표가 ${unknown}건 있어요` : "지금 할 투표는 없어요"}
+          </p>
+          {votes.error && <button type="button" className="quiet small" onClick={votes.reload}>다시 시도</button>}
+          {unknown > 0 && <Link className="button quiet small" to="/my">내 활동에서 보기</Link>}
+        </>
+      )}
     </section>
   );
 }

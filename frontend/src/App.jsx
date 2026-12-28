@@ -193,7 +193,15 @@ function useReturnFocus() {
         const free = [document.body, main, null].includes(document.activeElement);
         const link = links(target.href)[target.nth];
         if (free && !link) return;
-        if (free) link.focus({ preventScroll: true });
+        if (free) {
+          link.focus({ preventScroll: true });
+          // 처리한 제안처럼 목록에서 자리가 바뀐 항목은, 보던 위치를 되살린 다음 그 항목까지 옮깁니다.
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const { top, bottom } = link.getBoundingClientRect();
+            const hidden = top < 0 || bottom > window.innerHeight - 64;
+            if (hidden && document.activeElement === link) link.scrollIntoView({ block: "center" });
+          }));
+        }
         stop();
       };
       const observer = new MutationObserver(restore);

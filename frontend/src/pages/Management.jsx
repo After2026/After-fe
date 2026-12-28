@@ -612,11 +612,11 @@ const isLater = (deadline) => new Date(`${deadline}+09:00`).getTime() > Date.now
 function AcceptProposal({ proposal, onSaved }) {
   const { user } = useContext(Auth);
   const choiceKey = `accept-${proposal.id}`;
-  // 상세나 다른 제안을 보고 돌아와도 고르던 값을 이어서 씁니다.
+  // 상세나 다른 제안을 보고 돌아와도 고르던 값을 이어서 씁니다. 지운 마감일도 지운 그대로 둡니다.
   const [kept] = useState(() => choices.read(user.id, choiceKey));
   const slots = useResource(() => service.timeSlots());
   const [picked, setPicked] = useState(kept?.timeSlotIds ?? []);
-  const [deadline, setDeadline] = useState(() => isLater(kept?.deadline) ? kept.deadline : suggestedDeadline());
+  const [deadline, setDeadline] = useState(() => kept ? kept.deadline : suggestedDeadline());
   // 그사이 없어진 후보는 고른 것으로 치지 않습니다.
   const timeSlotIds = picked.filter((id) => slots.data?.items.some((slot) => (slot.timeSlotId ?? slot.id) === id));
   function keep(nextIds, nextDeadline) {
@@ -690,7 +690,7 @@ function AcceptProposal({ proposal, onSaved }) {
             <button disabled={busy || !timeSlotIds.length || !deadline}>
               {busy
                 ? "맡는 중…"
-                : timeSlotIds.length ? "제안 맡고 투표 열기" : "후보 시간을 골라 주세요"}
+                : !timeSlotIds.length ? "후보 시간을 골라 주세요" : !deadline ? "마감 일시를 정해 주세요" : "제안 맡고 투표 열기"}
             </button>
             <p className="under-button">맡으면 {gradeLabel(proposal.targetGrades)} 학생의 일정 투표가 바로 시작돼요.</p>
           </form>
