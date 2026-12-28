@@ -133,7 +133,7 @@ export function Notifications() {
               title="아직 알림이 없어요"
               actions={student && <Link className="button" to="/">수업 제안 둘러보기</Link>}
             >
-              {student && "수업에 관심을 표시해 두면 개설됐을 때 알려드려요."}
+              {student && "관심을 표시한 수업이 개설되면 알려드려요."}
             </Notice>
           )}
           {(history.length > 0 || data.nextCursor) && (
