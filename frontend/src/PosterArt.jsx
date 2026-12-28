@@ -140,7 +140,7 @@ const drawings = {
         <path className="art-rise" style={after(160 + i * 50)} d={`M${-2 + i * 47} 78h43v170h-43z`} fill={b} key={i} />
       ))}
       {[0, 1, 3, 4].map((i) => (
-        <path className="art-rise" style={after(380 + i * 50)} d={`M${30 + i * 47} 78h27v82h-27z`} fill={a} key={i} />
+        <path className="art-rise" style={after(380 + i * 50)} d={`M${30 + i * 47} 78h27v82h-27z`} fill={bg} key={i} />
       ))}
     </g>
   ),
@@ -175,7 +175,7 @@ const drawings = {
       <g className="art-rise" style={after(360)}>
         <g transform="rotate(7 176 210)">
           <path d="M112 44h126v210H112z" fill={c} />
-          <path d="M132 72h50m-50 24h84m-84 20h84m-84 20h58" stroke={a} strokeWidth="7" fill="none" />
+          <path d="M132 72h50m-50 24h84m-84 20h84m-84 20h58" stroke={bg} strokeWidth="7" fill="none" />
         </g>
       </g>
       <path className="art-draw" style={after(700)} pathLength="1" d="m170 174 18 18 38-46" stroke={b} strokeWidth="13" {...line} />

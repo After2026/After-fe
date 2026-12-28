@@ -40,12 +40,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 분류마다 바탕색 하나와 그림에 쓰는 색 셋(PosterArt). 나머지 화면은 파랑 하나만 강조색으로 씁니다. */
-.cat-IT { --bg: #111b3a; --fg: #fff; --art-1: #e9b93f; --art-2: #6b87d6; --art-3: #f1e8d3; }
-.cat-SUBJECT { --bg: #12503e; --fg: #fff; --art-1: #e9b93f; --art-2: #f1e8d3; --art-3: #dc7550; }
-.cat-ARTS_PE { --bg: #d4633f; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #fff; --art-3: #e9b93f; }
-.cat-CAREER { --bg: #dfae35; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #a83320; --art-3: #fff; }
-.cat-ETC { --bg: #b7bfcc; --fg: #1b1c1e; --art-1: #1f3f94; --art-2: #fff; --art-3: #dfae35; }
+/* 포스터는 한 벌입니다. 바탕은 모두 깊은 색, 글자는 크림색, 그림은 겨자색과 크림색이 공통이고 분류는 색조로만 가릅니다.
+   그림에 쓰는 색 셋은 PosterArt를 보세요. 나머지 화면은 파랑 하나만 강조색으로 씁니다. */
+.cat-IT { --bg: #111b3a; --fg: #f8f2e4; --art-1: #e9b93f; --art-2: #6b87d6; --art-3: #f1e8d3; }
+.cat-SUBJECT { --bg: #12503e; --fg: #f8f2e4; --art-1: #e9b93f; --art-2: #f1e8d3; --art-3: #5fa386; }
+.cat-ARTS_PE { --bg: #8a3220; --fg: #f8f2e4; --art-1: #e9b93f; --art-2: #f1e8d3; --art-3: #e08a63; }
+.cat-CAREER { --bg: #4b2748; --fg: #f8f2e4; --art-1: #e9b93f; --art-2: #b57aa6; --art-3: #f1e8d3; }
+.cat-ETC { --bg: #3c4558; --fg: #f8f2e4; --art-1: #e9b93f; --art-2: #f1e8d3; --art-3: #94a3bd; }
 .poster, .thumb, .detail-banner, .course-thumb { background: var(--bg); color: var(--fg); overflow: hidden; }
 
 *, *::before, *::after { box-sizing: border-box; }
