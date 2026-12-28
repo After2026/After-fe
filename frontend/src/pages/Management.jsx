@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { useState, useContext, useEffect, useRef } from "react";
 import { service, demoMode, enrollmentWindow } from "../lib/service";
 import PosterArt from "../PosterArt";
@@ -46,7 +46,7 @@ export function ConfirmedCourses() {
         </div>
         {!teacher && (
           <Link className={`button ${enrollmentOpen ? "" : "quiet"}`} to="/enrollments">
-            {enrollmentOpen ? "수강신청하기" : "수강신청 안내 보기"}
+            {enrollmentOpen ? "수강신청하기" : "수강신청 시간표 보기"}
           </Link>
         )}
       </div>
@@ -180,8 +180,16 @@ export async function loadMyCourses(courses, enrollments) {
 
 const stamps = { PENDING: ["접수", "대기"], CONFIRMED: ["수강", "확정"] };
 
-function EnrollmentTicket({ course, enrollment, interested, open, full, overlaps, busy, onAct }) {
+function EnrollmentTicket({ course, enrollment, interested, picked, open, full, overlaps, busy, onAct }) {
   const { user } = useContext(Auth);
+  const ref = useRef(null);
+  const returning = useNavigationType() === "POP";
+  // 상세에서 넘어왔으면 그 수업부터 보여 줍니다. 뒤로 왔을 때는 보던 자리를 지킵니다.
+  useEffect(() => {
+    if (!picked || returning) return;
+    ref.current.scrollIntoView({ block: "center" });
+    ref.current.querySelector("a").focus({ preventScroll: true });
+  }, [picked]);
   const enrolled = enrollment && isHeld(enrollment) ? enrollment : null;
   const state = enrollment && enrollmentState(enrollment);
   const seats = Math.max(0, course.capacity - (course.enrollmentCount || 0));
@@ -197,14 +205,14 @@ function EnrollmentTicket({ course, enrollment, interested, open, full, overlaps
     (closed && "신청 불가");
   const label = enrolled ? "신청 취소" : blocked || "신청";
   return (
-    <article className="enroll-ticket">
+    <article className={`enroll-ticket ${picked ? "picked" : ""}`} ref={ref}>
       <Link to={`/proposals/${course.id}`}>
         <Poster p={course} />
         {enrolled && (
           <span className={`enroll-stamp ${state}`}>{stamps[state][0]}<br />{stamps[state][1]}</span>
         )}
       </Link>
-      <p className="enroll-time">{clockTime(course.courseTime) || "시간 미정"}</p>
+      <p className="enroll-time">{picked && <em>보고 온 수업</em>}{clockTime(course.courseTime) || "시간 미정"}</p>
       <p className="muted">
         {course.instructorName ? `${course.instructorName} 선생님` : "담당 선생님 미정"}
         {interested && <><span className="dot"> · </span><em>관심 표시함</em></>}
@@ -234,6 +242,7 @@ function EnrollmentTicket({ course, enrollment, interested, open, full, overlaps
 
 export function Enrollments() {
   useTitle("수강신청");
+  const picked = useSearchParams()[0].get("course");
   const now = useEnrollmentClock();
   const open = isEnrollmentOpen(enrollmentWindow, now);
   const r = useResource(() =>
@@ -303,6 +312,9 @@ export function Enrollments() {
                 {message && <p className="success">{message}</p>}
               </div>
               {error && <ErrorBox error={error} />}
+              {picked && !courses.items.some((c) => String(c.id) === picked) && (
+                <p className="warning">보고 온 수업은 지금 신청할 수 있는 시간표에 없어요.</p>
+              )}
               {courses.items.length ? (
                 <div className="enroll-week">
                   {days.map(({ day, items }) => {
@@ -323,6 +335,7 @@ export function Enrollments() {
                               course={c}
                               enrollment={enrollments.items.find((e) => e.proposalId === c.id)}
                               interested={interests.items.some((p) => p.id === c.id)}
+                              picked={String(c.id) === picked}
                               open={open}
                               full={demoMode && held.length >= 2}
                               overlaps={held.some(
@@ -517,37 +530,20 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
   return (
     <div className="review-detail" ref={ref} tabIndex={-1}>
       <Back to="/teacher">제안 목록</Back>
-      <article className="panel teacher-proposal">
-        <header className={`detail-banner cat-${proposal.category}`}>
-          <p className="poster-meta">{posterMeta(proposal)}</p>
-          <h2>{proposal.title}</h2>
-          <p>제안자 {proposal.proposerName}</p>
-          <PosterArt category={proposal.category} title={proposal.title} />
-        </header>
+      <header className="panel teacher-heading">
+        <Thumb p={proposal} />
         <div>
-          <dl className="facts">
+          <h2>{proposal.title}</h2>
+          <p>
             {[
-              ["수업 대상", gradeLabel(proposal.targetGrades)],
-              ["희망 정원", `${proposal.capacity ?? 20}명`],
-              ["관심", `${proposal.interestCount ?? 0}명`],
-            ].map(([term, value]) => (
-              <div key={term}>
-                <dt>{term}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <h3>제안 사유</h3>
-          <p className="preline">{proposal.description}</p>
-          {proposal.activityPlan && (
-            <>
-              <h3>활동 계획</h3>
-              <p className="preline">{proposal.activityPlan}</p>
-            </>
-          )}
-          <Link className="text-link" to={`/proposals/${proposal.id}`}>학생에게 보이는 화면 보기</Link>
+              posterMeta(proposal),
+              `희망 정원 ${proposal.capacity ?? 20}명`,
+              `관심 ${proposal.interestCount ?? 0}명`,
+              `제안자 ${proposal.proposerName}`,
+            ].map((fact, index) => <span key={index}>{fact}</span>)}
+          </p>
         </div>
-      </article>
+      </header>
       <div role="status">
         {message && <p className="success">{message}</p>}
       </div>
@@ -561,6 +557,18 @@ function TeacherProposal({ proposal, stage, chosen, message, onSaved }) {
           <Link className="text-link" to="/courses">개설 확정 수업 보기</Link>
         </section>
       )}
+      <article className="panel teacher-proposal">
+        <h2>제안 내용</h2>
+        <h3>제안 사유</h3>
+        <p className="preline">{proposal.description}</p>
+        {proposal.activityPlan && (
+          <>
+            <h3>활동 계획</h3>
+            <p className="preline">{proposal.activityPlan}</p>
+          </>
+        )}
+        <Link className="text-link" to={`/proposals/${proposal.id}`}>제안 상세 보기</Link>
+      </article>
     </div>
   );
 }

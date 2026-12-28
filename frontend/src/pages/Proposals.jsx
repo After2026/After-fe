@@ -5,6 +5,7 @@ import { hasVoted, listingStatuses, proposalSorts, readListing, writeListing } f
 import { groupByDay, isEnrollmentOpen, timeLabel } from "../lib/enrollmentSchedule";
 import { isConfirmedCourse, isTeacherVote } from "../lib/proposal";
 import { posterArt } from "../lib/poster";
+import { progressSteps } from "../lib/progress";
 import { blankDraft, drafts } from "../lib/draft";
 import { enrollmentLabel, enrollmentState } from "../lib/enrollment";
 import { loadMyCourses } from "./Management";
@@ -41,11 +42,15 @@ export function Home() {
   const summary = useResource(() =>
     Promise.all([service.myInterests(), service.myProposals()]),
   );
+  const student = user?.role === "STUDENT";
+  const votes = useResource(async () => (student ? loadVotableProposals() : []));
+  const votesReady = useSettledOrLate(!votes.loading);
   const [params, setParams] = useSearchParams();
   const [listing, setListing] = useState(() => readListing(params, categories));
   const { q: query, category, statuses: selectedStatuses, grades: selectedGrades } = listing;
   const [q, setQ] = useState(query);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // 조건이 걸린 채로 열리면 무엇이 걸렸는지 보이게 펼쳐 둡니다.
+  const [filtersOpen, setFiltersOpen] = useState(selectedStatuses.length + selectedGrades.length > 0);
   const writtenParams = useRef(params.toString());
   const [interests, proposals] = summary.data ?? [];
   const extraCount = selectedStatuses.length + selectedGrades.length;
@@ -87,18 +92,15 @@ export function Home() {
           </p>
         </div>
         <div className="listing-actions">
-          {summary.data && (
-            <Link className="listing-activity" to="/my">
-              관심 표시 <b>{interests.items.length}</b>건 · 이번 학기 제안{" "}
-              <b>{proposals.items.length}</b>건
-            </Link>
-          )}
           <Link className="button" to="/proposals/new">
             <Icon name="plus" />
             <span>새 수업 <span className="wide-only">제안하기</span></span>
           </Link>
         </div>
       </div>
+      {votes.data ? <NextVote votes={votes.data} /> : votes.error && (
+        <ErrorBox error="투표할 수업이 있는지 확인하지 못했어요." retry={votes.reload} />
+      )}
       <div className="filters" role="group" aria-label="수업 찾기">
         <form
           className="search"
@@ -153,17 +155,53 @@ export function Home() {
           />
         </div>
       </div>
-      <ProposalList
+      {!votesReady ? <p role="status" className="loading">불러오는 중…</p> : <ProposalList
         key={JSON.stringify([query, category, selectedStatuses, selectedGrades])}
         filters={listing}
         filtered={Boolean(query || category || extraCount)}
         interests={interests?.items ?? []}
+        votes={votes.data ?? []}
+        activity={summary.data && (
+          <Link className="listing-activity" to="/my">
+            관심 표시 <b>{interests.items.length}</b>건 · 내 제안 <b>{proposals.items.length}</b>건
+          </Link>
+        )}
         setSort={(value) => change({ sort: value })}
         clear={() => {
           setQ("");
           change(noFilters);
         }}
-      />
+      />}
+    </section>
+  );
+}
+
+// 목록이 뜬 뒤에 위쪽 안내가 끼어들어 화면이 밀리지 않게 잠깐 기다립니다. 늦으면 목록부터 보여 줍니다.
+function useSettledOrLate(settled, limit = 800) {
+  const [ready, setReady] = useState(settled);
+  useEffect(() => {
+    if (ready) return;
+    if (settled) return setReady(true);
+    const timer = setTimeout(() => setReady(true), limit);
+    return () => clearTimeout(timer);
+  }, [ready, settled]);
+  return ready || settled;
+}
+
+// 아직 응답하지 않은 투표 가운데 가장 먼저 끝나는 것. 목록보다 먼저 보여 줍니다.
+function NextVote({ votes }) {
+  const waiting = votes.filter(({ voted }) => voted === false).map(({ proposal }) => proposal);
+  const [next] = waiting;
+  if (!next) return null;
+  return (
+    <section className="panel next-vote" aria-label="아직 하지 않은 일정 투표">
+      <Thumb p={next} />
+      <div>
+        <h2>{next.title}</h2>
+        <p><b>내 투표 전</b> · <span>{date(next.voteDeadline)}까지</span></p>
+      </div>
+      {waiting.length > 1 && <Link className="text-link" to="/my">다른 투표 {waiting.length - 1}건</Link>}
+      <Link className="button" to={`/proposals/${next.id}/vote`}>투표하기</Link>
     </section>
   );
 }
@@ -250,7 +288,7 @@ async function loadOpenedPages(filters, count) {
   return { items, nextCursor };
 }
 
-function ProposalList({ filters, filtered, interests, setSort, clear }) {
+function ProposalList({ filters, filtered, interests, votes, activity, setSort, clear }) {
   const { user } = useContext(Auth);
   const returning = useNavigationType() === "POP";
   const listing = JSON.stringify(filters);
@@ -296,6 +334,7 @@ function ProposalList({ filters, filtered, interests, setSort, clear }) {
         <p role="status">
           {r.data && <>제안 <b>{loaded.length}</b>건{nextCursor && " 이상"}</>}
         </p>
+        {activity}
         <div className="listing-sort" role="group" aria-label="정렬">
           {proposalSorts.map(([value, label]) => (
             <button
@@ -321,6 +360,7 @@ function ProposalList({ filters, filtered, interests, setSort, clear }) {
                     p={p}
                     ownProposal={isProposalOwner(p, user)}
                     interested={interestedIds.has(String(p.id))}
+                    vote={votes.find(({ proposal }) => String(proposal.id) === String(p.id))}
                   />
                 ))}
               </div>
@@ -360,18 +400,6 @@ function ProposalList({ filters, filtered, interests, setSort, clear }) {
     </section>
   );
 }
-
-// 더 나아가지 않는 상태. 진행 단계를 보여 주지 않습니다.
-const ended = ["REJECTED", "BELOW_THRESHOLD", "CLOSED"];
-const proposalStages = [
-  ["수업 제안", ["DRAFT"]],
-  [
-    "선생님 접수",
-    ["SUBMITTED", "REVIEWING", "SURVEYING", "ON_HOLD"],
-  ],
-  ["일정 투표", ["VOTING"]],
-  ["개설 확정 · 수강신청", ["CONFIRMED", "ENROLLING", "RUNNING"]],
-];
 
 function proposalReference(value) {
   try {
@@ -438,8 +466,7 @@ export function Detail() {
       {(p) => {
         const reference = proposalReference(p.referenceUrl);
         const recommendedTeacher = p.recommendedTeacher ?? (p.status === "DRAFT" ? p.instructorName : null);
-        const stageStatus = p.status === "REVIEWING" && isTeacherVote(p) ? "VOTING" : p.status;
-        const stage = proposalStages.findIndex(([, values]) => values.includes(stageStatus));
+        const steps = progressSteps(p);
         return (
           <section>
             <BackFromDetail p={p} teacher={user.role === "TEACHER"} />
@@ -452,18 +479,19 @@ export function Detail() {
               </header>
               <aside className="detail-aside">
                 <StatusPanel p={p} user={user} reload={r.reload} />
-                {!ended.includes(p.status) && (
+                {steps.length > 0 && (
                   <section className="panel timeline-panel">
                     <h2>진행 단계</h2>
                     <ol className="timeline">
-                      {proposalStages.map(([label], index) => (
+                      {steps.map(({ label, state, note }) => (
                         <li
                           key={label}
-                          className={index < stage ? "done" : undefined}
-                          aria-current={index === stage ? "step" : undefined}
+                          className={state === "done" ? "done" : undefined}
+                          aria-current={state === "current" ? "step" : undefined}
                         >
                           {label}
-                          {index < stage && <span className="visually-hidden"> 완료</span>}
+                          {state === "done" && <span className="visually-hidden"> 완료</span>}
+                          {note && <small>{note}</small>}
                         </li>
                       ))}
                     </ol>
@@ -597,8 +625,8 @@ function StatusPanel({ p, user, reload }) {
             {p.instructorName && <p className="muted">{p.instructorName} 선생님</p>}
           </div>
           {student && (
-            <Link className={`button block ${enrollmentOpen ? "" : "quiet"}`} to="/enrollments">
-              {enrollmentOpen ? "수강신청하기" : "수강신청 안내 보기"}
+            <Link className={`button block ${enrollmentOpen ? "" : "quiet"}`} to={`/enrollments?course=${p.id}`}>
+              {enrollmentOpen ? "시간표에서 신청하기" : "시간표에서 이 수업 보기"}
             </Link>
           )}
         </>
@@ -1190,6 +1218,7 @@ async function loadVotableProposals() {
     items.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
+  items.sort((a, b) => Date.parse(a.voteDeadline) - Date.parse(b.voteDeadline));
   // 투표 하나의 응답을 못 받아도 나머지는 보여 줍니다. 못 받은 투표는 했다고도 안 했다고도 하지 않습니다.
   return Promise.all(items.map(async (proposal) => ({ proposal, ...(await loadVoted(proposal.id)) })));
 }

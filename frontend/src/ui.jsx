@@ -351,8 +351,16 @@ export function CourseHeading({ p, children }) {
   );
 }
 
-export function Card({ p, interested = false, ownProposal = false }) {
-  const deadline = p.status === "VOTING" ? p.voteDeadline : p.surveyDeadline;
+// vote는 내가 참여할 수 있는 투표일 때만 있습니다.
+function VoteDeadline({ vote, deadline }) {
+  if (vote?.voted === false) return <><b className="todo">내 투표 전</b> · {date(deadline)}까지</>;
+  if (vote?.voted) return <><b>투표 완료</b> · {date(deadline)}까지 수정 가능</>;
+  if (vote?.error) return <>내 투표를 확인하지 못했어요 · {date(deadline)}까지</>;
+  return <>{date(deadline)} 투표 마감</>;
+}
+
+export function Card({ p, interested = false, ownProposal = false, vote }) {
+  const voting = p.status === "VOTING";
   const showGoal = p.threshold > 0 && !p.awaitingTeacher && !isTeacherVote(p);
   return (
     <Link className="proposal-card" to={`/proposals/${p.id}`}>
@@ -362,14 +370,23 @@ export function Card({ p, interested = false, ownProposal = false }) {
           <Tag p={p} />
           {ownProposal ? <em>내 제안</em> : interested && <em>관심 표시함</em>}
         </p>
-        <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
-        <p className="card-meter">
-          관심 <b>{p.interestCount}</b>명
-          {showGoal && <> · <span>개설 목표 {p.threshold}명</span></>}
-        </p>
-        <small>
-          {p.proposerName} 제안{deadline && ` · ${date(deadline, true)} 마감`}
-        </small>
+        {voting ? (
+          <>
+            <p className="card-task"><VoteDeadline vote={vote} deadline={p.voteDeadline} /></p>
+            <small>{p.proposerName} 제안 · 관심 {p.interestCount}명</small>
+          </>
+        ) : (
+          <>
+            <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
+            <p className="card-meter">
+              관심 <b>{p.interestCount}</b>명
+              {showGoal && <> · <span>개설 목표 {p.threshold}명</span></>}
+            </p>
+            <small>
+              {p.proposerName} 제안{p.surveyDeadline && ` · ${date(p.surveyDeadline, true)} 마감`}
+            </small>
+          </>
+        )}
       </div>
     </Link>
   );

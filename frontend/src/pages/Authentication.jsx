@@ -49,27 +49,19 @@ export function Welcome() {
             수강신청이 열려요.
           </p>
           <div className="welcome-actions">
-            <Link className="button" to="/login">
-              시작하기
-            </Link>
+            {/* 체험판에서는 로그인할 수 없어서 체험을 앞에 둡니다. 로그인은 머리말에 있습니다. */}
             {demoMode ? (
-              <button type="button" className="quiet" onClick={() => switchDemo("STUDENT")}>
-                지금 올라온 제안 보기
-              </button>
+              <>
+                <button type="button" className="button" onClick={() => switchDemo("STUDENT")}>학생으로 체험하기</button>
+                <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>선생님으로 체험하기</button>
+              </>
             ) : (
-              <Link className="button quiet" to="/guide">
-                이용 안내 보기
-              </Link>
+              <>
+                <Link className="button" to="/login">로그인하기</Link>
+                <Link className="button quiet" to="/guide">이용 안내 보기</Link>
+              </>
             )}
           </div>
-          {demoMode && (
-            <p className="welcome-teacher">
-              선생님이신가요?
-              <button type="button" onClick={() => switchDemo("TEACHER")}>
-                선생님 화면 체험
-              </button>
-            </p>
-          )}
         </div>
         <PosterWall />
       </div>
@@ -210,10 +202,10 @@ export function Login() {
             <div className="demo-choice">
               <p>가입 없이 둘러보기</p>
               <button type="button" className="quiet" onClick={() => switchDemo("STUDENT")}>
-                학생 화면 체험
+                학생으로 체험하기
               </button>
               <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>
-                선생님 화면 체험
+                선생님으로 체험하기
               </button>
             </div>
           )}

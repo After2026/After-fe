@@ -69,7 +69,7 @@ const drawings = {
   ),
   book: (
     <>
-      <path className="art-open" d="M130 72C98 46 50 44-40 62v150h170z" fill={b} />
+      <path className="art-open" d="M130 72C98 46 50 44-40 62L-90 74V212h220z" fill={b} />
       <path className="art-open art-open-right" d="M129 72c32-26 81-28 171-10v150H129z" fill={a} />
       <path className="art-draw" style={after(560)} pathLength="1" d="M28 88q40-10 78 8M28 114q40-10 78 8M28 140q40-10 78 8M28 166q40-10 78 8" fill="none" stroke={bg} strokeWidth="6" />
       <path className="art-draw" style={after(760)} pathLength="1" d="M154 96q38-18 78-8M154 122q38-18 78-8M154 148q38-18 78-8" fill="none" stroke={bg} strokeWidth="6" />
