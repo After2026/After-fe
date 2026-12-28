@@ -28,6 +28,12 @@ export function writeListing({ q, category, statuses, grades, sort }) {
   return params;
 }
 
+const answerNames = { AVAILABLE: "가능", ADJUSTABLE: "조정 가능", UNAVAILABLE: "불가능" };
+
+// "월 가능, 수 불가능"
+export const answersLabel = (answers) =>
+  answers.map(({ day, availability }) => `${day?.[0] ?? ""} ${answerNames[availability]}`.trim()).join(", ");
+
 export function hasVoted({ slots = [], responses = [] }) {
   return slots.length > 0 &&
     slots.every(({ id }) => responses.some(({ slotId }) => slotId === id));

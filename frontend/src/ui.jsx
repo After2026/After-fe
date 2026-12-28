@@ -18,6 +18,7 @@ const icons = {
   done: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   eye: <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6Z" />,
   eyeOff: <path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6ZM4.5 19.5l15-15" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
   minus: <path d="M5 12h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   poster: <path d="M5.5 3.5h8A1.5 1.5 0 0 1 15 5v11a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16V5a1.5 1.5 0 0 1 1.5-1.5ZM7 7h5M18.5 7A1.5 1.5 0 0 1 20 8.5V19a1.5 1.5 0 0 1-1.5 1.5H9.5" />,
@@ -253,7 +254,7 @@ export function Dialog({ open, onClose, title, children }) {
 }
 
 // 되돌릴 수 없는 일을 하기 전에 한 번 더 묻는 버튼
-export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onConfirm, className = "danger" }) {
+export function ConfirmButton({ label, title, text, confirmLabel, cancelLabel = "취소", busyLabel, onConfirm, className = "danger", ...button }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -273,7 +274,7 @@ export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onC
 
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>
+      <button type="button" className={className} {...button} onClick={() => setOpen(true)}>
         {label}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={title}>
@@ -281,7 +282,7 @@ export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onC
         {error && <ErrorBox error={error} />}
         <div className="form-actions">
           <button type="button" className="quiet" onClick={() => setOpen(false)}>
-            취소
+            {cancelLabel}
           </button>
           <button type="button" className="danger solid" disabled={busy} onClick={confirm}>
             {busy ? busyLabel : confirmLabel}
@@ -361,10 +362,10 @@ export function CourseHeading({ p, children }) {
 
 // vote는 내가 참여할 수 있는 투표일 때만 있습니다.
 function VoteDeadline({ vote, deadline }) {
-  if (vote?.voted === false) return <><b className="todo">내 투표 전</b> · {date(deadline)}까지</>;
-  if (vote?.voted) return <><b>투표 완료</b> · {date(deadline)}까지 수정 가능</>;
-  if (vote?.error) return <>내 투표를 확인하지 못했어요 · {date(deadline)}까지</>;
-  return <>{date(deadline)} 투표 마감</>;
+  const state = vote?.voted === false ? <b className="todo">아직 투표하지 않았어요</b>
+    : vote?.voted ? <b>투표했어요</b>
+    : vote?.error ? "내 투표를 확인하지 못했어요" : null;
+  return <>{state && <span className="card-vote">{state}</span>}<Due at={deadline} />{date(deadline)} 마감</>;
 }
 
 export function Card({ p, interested = false, ownProposal = false, vote }) {
@@ -376,25 +377,22 @@ export function Card({ p, interested = false, ownProposal = false, vote }) {
       <div className="card-body">
         <p className="card-meta">
           <Tag p={p} />
-          {ownProposal ? <em>내 제안</em> : interested && <em>관심 표시함</em>}
+          {ownProposal ? <em>내 제안</em> : interested && <em>관심함</em>}
+        </p>
+        {/* 상태가 달라도 막대, 인원, 마감이 한 줄에서 같은 높이에 옵니다. */}
+        {voting ? <div className="progress none" /> : <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />}
+        <p className="card-meter">
+          관심 <b>{p.interestCount}</b>명
+          {!voting && showGoal && <><span className="dot"> · </span><span>개설 목표 {p.threshold}명</span></>}
         </p>
         {voting ? (
-          <>
-            <p className="card-task"><Due at={p.voteDeadline} /><VoteDeadline vote={vote} deadline={p.voteDeadline} /></p>
-            <small>{p.proposerName} 제안 · 관심 {p.interestCount}명</small>
-          </>
+          <small><VoteDeadline vote={vote} deadline={p.voteDeadline} /></small>
         ) : (
-          <>
-            <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
-            <p className="card-meter">
-              관심 <b>{p.interestCount}</b>명
-              {showGoal && <> · <span>개설 목표 {p.threshold}명</span></>}
-            </p>
-            <small>
-              <Due at={p.surveyDeadline} />
-              {p.proposerName} 제안{p.surveyDeadline && <> · <span>{date(p.surveyDeadline, true)} 마감</span></>}
-            </small>
-          </>
+          <small>
+            <Due at={p.surveyDeadline} />
+            {p.surveyDeadline && <span>{date(p.surveyDeadline, true)} 마감</span>}
+            <span className={p.surveyDeadline ? "wide-only" : undefined}>{p.surveyDeadline && " · "}{p.proposerName} 제안</span>
+          </small>
         )}
       </div>
     </Link>
@@ -402,7 +400,8 @@ export function Card({ p, interested = false, ownProposal = false, vote }) {
 }
 
 // 후보 시간 하나의 응답을 막대와 숫자로 보여 줍니다.
-export function SlotResult({ slot, total, most = false }) {
+// mine은 내가 고른 답(AVAILABLE 등)입니다.
+export function SlotResult({ slot, total, most = false, mine }) {
   const counts = [
     ["AVAILABLE", "가능", slot.availableCount],
     ["ADJUSTABLE", "조정 가능", slot.adjustableCount],
@@ -412,7 +411,7 @@ export function SlotResult({ slot, total, most = false }) {
     <div className="slot-result">
       <p className="slot-result-heading">
         <b>{slotLabel(slot)}</b>
-        {most && <em>가장 많이 가능해요</em>}
+        {most && <em>가능 응답 최다</em>}
       </p>
       {total > 0 && (
         <div className="stacked-bar" aria-hidden="true">
@@ -423,15 +422,20 @@ export function SlotResult({ slot, total, most = false }) {
       )}
       <ul>
         {counts.map(([value, label, count]) => (
-          <li key={value}>
+          <li key={value} className={value === mine ? "mine" : undefined}>
             <Mark value={value} size={14} />
             {label} <b>{count}명</b>
+            {/* 응답이 적을 때의 비율은 실제보다 커 보여서 쓰지 않습니다. */}
+            {total >= fewVotes && <span>{Math.round((count / total) * 100)}%</span>}
+            {value === mine && <em>내 응답</em>}
           </li>
         ))}
       </ul>
     </div>
   );
 }
+
+export const fewVotes = 5;
 
 // 가능하다고 답한 사람이 가장 많은 후보. 동률이거나 아무도 없으면 고르지 않습니다.
 export function mostAvailable(slots) {

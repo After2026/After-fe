@@ -26,3 +26,9 @@ test("every active status has one current step and ended ones have none", () => 
   }
   assert.deepEqual(progressSteps({ status: "REJECTED" }), []);
 });
+
+test("a confirmed course still has enrollment ahead of it", () => {
+  const steps = progressSteps({ status: "CONFIRMED", responsibleTeacherId: 1 }, "신청일 미정");
+  assert.equal(steps.find(({ label }) => label === "개설 확정").state, "done");
+  assert.deepEqual(steps.at(-1), { label: "수강신청", state: "current", note: "신청일 미정" });
+});

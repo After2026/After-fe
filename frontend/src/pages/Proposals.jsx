@@ -1,14 +1,13 @@
 import { useState, useEffect, useContext, useRef, useId } from "react";
-import { Link, useParams, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
+import { Link, useParams, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { service, categories, statuses, demoMode, enrollmentWindow } from "../lib/service";
 import { hasVoted, listingStatuses, proposalSorts, readListing, writeListing } from "../lib/listing";
-import { groupByDay, isEnrollmentOpen, timeLabel } from "../lib/enrollmentSchedule";
+import { enrollmentNotice, isEnrollmentOpen, timeLabel } from "../lib/enrollmentSchedule";
 import { isConfirmedCourse, isTeacherVote } from "../lib/proposal";
 import { posterArt } from "../lib/poster";
-import { progressSteps } from "../lib/progress";
+import { progressSteps, stepNames } from "../lib/progress";
 import { blankDraft, drafts } from "../lib/draft";
-import { enrollmentLabel, enrollmentState } from "../lib/enrollment";
-import { loadMyCourses } from "./Management";
+import { loadVotableProposals } from "./MyActivity";
 import PosterArt from "../PosterArt";
 import {
   Auth,
@@ -23,7 +22,6 @@ import {
   Tag,
   Due,
   Card,
-  Thumb,
   Poster,
   posterMeta,
   Icon,
@@ -50,8 +48,7 @@ export function Home() {
   const [listing, setListing] = useState(() => readListing(params, categories));
   const { q: query, category, statuses: selectedStatuses, grades: selectedGrades } = listing;
   const [q, setQ] = useState(query);
-  // 조건이 걸린 채로 열리면 무엇이 걸렸는지 보이게 펼쳐 둡니다.
-  const [filtersOpen, setFiltersOpen] = useState(selectedStatuses.length + selectedGrades.length > 0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const writtenParams = useRef(params.toString());
   const [interests, proposals] = summary.data ?? [];
   const extraCount = selectedStatuses.length + selectedGrades.length;
@@ -129,7 +126,7 @@ export function Home() {
           aria-controls="more-filters"
           onClick={() => setFiltersOpen(!filtersOpen)}
         >
-          필터{extraCount > 0 && ` ${extraCount}`}
+          필터
         </button>
         <CategoryChips
           label="분류"
@@ -154,6 +151,21 @@ export function Home() {
             onChange={(values) => change({ grades: values })}
           />
         </div>
+        {/* 필터를 접어도 무엇이 걸렸는지 보이고, 하나씩 뺄 수 있습니다. */}
+        {extraCount > 0 && !filtersOpen && (
+          <div className="applied-filters" role="group" aria-label="적용한 조건">
+            {selectedStatuses.map((key) => (
+              <AppliedFilter key={key} onRemove={() => change({ statuses: selectedStatuses.filter((value) => value !== key) })}>
+                {statuses[key]}
+              </AppliedFilter>
+            ))}
+            {selectedGrades.map((year) => (
+              <AppliedFilter key={year} onRemove={() => change({ grades: selectedGrades.filter((value) => value !== year) })}>
+                {year}학년
+              </AppliedFilter>
+            ))}
+          </div>
+        )}
       </div>
       <ProposalList
         key={JSON.stringify([query, category, selectedStatuses, selectedGrades])}
@@ -202,7 +214,7 @@ function NextVote({ votes }) {
       {next ? (
         <>
           <h2>{next.title}</h2>
-          <p><Due at={next.voteDeadline} /><b className="todo">내 투표 전</b> <span>{date(next.voteDeadline)}까지</span></p>
+          <p><Due at={next.voteDeadline} /><b className="todo wide-only">아직 투표하지 않았어요</b> <span>{date(next.voteDeadline)}까지</span></p>
           {waiting.length > 1 && <Link className="text-link" to="/my">다른 투표 {waiting.length - 1}건</Link>}
           <Link className="button small" to={`/proposals/${next.id}/vote`}>투표하기</Link>
         </>
@@ -224,9 +236,9 @@ function NextVote({ votes }) {
 }
 
 // 분류 고르기. 칩의 색이 포스터 색과 같습니다.
-function CategoryChips({ label, options, value, onChange, labelledBy }) {
+function CategoryChips({ label, options, value, onChange, labelledBy, describedBy }) {
   return (
-    <div className="chips" role="group" aria-label={label} aria-labelledby={labelledBy}>
+    <div className="chips" role="group" aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}>
       {options.map(([key, name]) => (
         <button
           key={key}
@@ -239,6 +251,15 @@ function CategoryChips({ label, options, value, onChange, labelledBy }) {
         </button>
       ))}
     </div>
+  );
+}
+
+function AppliedFilter({ onRemove, children }) {
+  return (
+    <button type="button" className="quiet small" aria-label={`${[children].flat().join("")} 조건 빼기`} onClick={onRemove}>
+      {children}
+      <Icon name="close" size={14} />
+    </button>
   );
 }
 
@@ -473,20 +494,32 @@ function ProposalOwnerActions({ proposal, user }) {
   );
 }
 
+// 앞 화면에서 마친 일을 한 번만 알립니다. 새로고침하면 다시 나오지 않습니다.
+function useNotice() {
+  const { state } = useLocation();
+  const [notice] = useState(state?.notice);
+  useEffect(() => {
+    if (notice) window.history.replaceState({ ...window.history.state, usr: null }, "");
+  }, []);
+  return notice;
+}
+
 export function Detail() {
   const { id } = useParams();
   const { user } = useContext(Auth);
   const r = useResource(() => service.detail(id), [id]);
+  const notice = useNotice();
   useTitle(r.data?.title ?? "수업 제안");
   return (
     <Resource resource={r}>
       {(p) => {
         const reference = proposalReference(p.referenceUrl);
         const recommendedTeacher = p.recommendedTeacher ?? (p.status === "DRAFT" ? p.instructorName : null);
-        const steps = progressSteps(p);
+        const steps = progressSteps(p, enrollmentNotice(enrollmentWindow));
         return (
           <section>
             <BackFromDetail p={p} teacher={user.role === "TEACHER"} />
+            <div role="status">{notice && <p className="success">{notice}</p>}</div>
             <div className="detail-layout">
               <header className={`detail-banner cat-${p.category}`}>
                 <p className="poster-meta">{posterMeta(p)}</p>
@@ -596,6 +629,7 @@ function StatusPanel({ p, user, reload }) {
         {own && <span className="own-label">내 제안</span>}
       </div>
 
+      {p.status === "SURVEYING" && student && !own && <p className="brief">{p.description}</p>}
       {p.status === "SURVEYING" && (
         <div>
           <p className="demand">
@@ -603,6 +637,7 @@ function StatusPanel({ p, user, reload }) {
           </p>
           {goal && <p className="demand-goal">개설 목표 {goal}명</p>}
           {goal && <Progress value={p.interestCount} max={goal} />}
+          {goal && <p className="muted">마감까지 목표 인원이 모여야 다음 단계로 넘어가요.</p>}
           {!p.awaitingTeacher && p.surveyDeadline && (
             <p className="muted">{date(p.surveyDeadline)} 마감</p>
           )}
@@ -640,6 +675,7 @@ function StatusPanel({ p, user, reload }) {
           <div>
             <p className="course-time">{timeLabel(p.courseTime) || "시간 미정"}</p>
             {p.instructorName && <p className="muted">{p.instructorName} 선생님</p>}
+            {student && p.status !== "RUNNING" && <p className="muted">{enrollmentNotice(enrollmentWindow)}</p>}
           </div>
           {student && (
             <Link className={`button block ${enrollmentOpen ? "" : "quiet"}`} to={`/enrollments?course=${p.id}`}>
@@ -674,7 +710,7 @@ function VoteLink({ id, teacherVote }) {
       <p className="muted">
         {teacherVote
           ? "지금은 투표에 참여할 수 없어요."
-          : "수요조사에서 신청하겠다고 답한 학생만 투표할 수 있어요."}
+          : "수요조사에서 듣고 싶다고 답한 학생만 투표할 수 있어요."}
       </p>
     );
   }
@@ -726,9 +762,9 @@ function SubmitProposal({ proposal, reload }) {
 }
 
 const intents = [
-  [1, "개설되면 반드시 신청"],
-  [2, "시간이 맞으면 신청"],
-  [3, "관심만 있어요"],
+  [1, "꼭 듣고 싶어요"],
+  [2, "시간이 맞으면 듣고 싶어요"],
+  [3, "아직은 관심만 있어요"],
 ];
 
 function Interest({ p, user, reload }) {
@@ -797,6 +833,7 @@ function InterestForm({ p, close, onSaved }) {
       }}
     >
       <fieldset className="stack" disabled={busy}>
+        <p className="muted">수강신청은 아니에요. 개설이 확정되면 신청일에 따로 신청해요.</p>
         <div className="options" role="radiogroup" aria-label="참여 의향">
           {intents.map(([level, label]) => (
             <label className="option" key={level}>
@@ -823,13 +860,18 @@ function InterestForm({ p, close, onSaved }) {
         {error && <ErrorBox error={error} />}
         <div className="form-actions">
           {p.myInterest && (
-            <button
-              type="button"
-              className="danger"
-              onClick={() => act(() => service.cancelInterest(p.id))}
-            >
-              관심 취소
-            </button>
+            <ConfirmButton
+              label="관심 취소"
+              title="관심 표시를 취소할까요?"
+              text={p.myInterest.comment?.trim() ? "적어 둔 의견도 함께 지워져요." : "마감 전에는 다시 표시할 수 있어요."}
+              confirmLabel="관심 취소하기"
+              cancelLabel="그대로 두기"
+              busyLabel="취소 중…"
+              onConfirm={async () => {
+                await service.cancelInterest(p.id);
+                onSaved();
+              }}
+            />
           )}
           <button type="button" className="quiet" onClick={close}>닫기</button>
           <button disabled={!intent}>{busy ? "저장 중…" : "저장하기"}</button>
@@ -869,8 +911,10 @@ export function EditProposal() {
 }
 
 const capacityRange = [5, 40];
+const titleMax = 30;
+const textMin = { description: demoMode ? 10 : 30, activityPlan: demoMode ? 0 : 30 };
 
-function CapacityField({ value, onChange }) {
+function CapacityField({ value, error, onChange }) {
   const id = useId();
   const [min, max] = capacityRange;
   function step(amount) {
@@ -893,8 +937,11 @@ function CapacityField({ value, onChange }) {
         </button>
         <input
           id={id}
+          name="capacity"
           type="number"
-          required
+          inputMode="numeric"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "capacity-error" : undefined}
           min={min}
           max={max}
           value={value}
@@ -910,6 +957,7 @@ function CapacityField({ value, onChange }) {
           <Icon name="plus" />
         </button>
       </div>
+      <FieldError name="capacity">{error}</FieldError>
     </div>
   );
 }
@@ -924,8 +972,12 @@ function useSettled(value, delay = 400) {
   return settled;
 }
 
+function FieldError({ name, children }) {
+  return children ? <span className="field-invalid" id={`${name}-error`} role="alert">{children}</span> : null;
+}
+
 // 최소 글자 수를 채웠는지 쓰는 동안 보여 줍니다. 앞뒤 빈칸은 서버에서도 빼고 셉니다.
-function LongText({ label, min, max, defaultValue, ...props }) {
+function LongText({ label, min, max, defaultValue, error, onChange, ...props }) {
   const [length, setLength] = useState((defaultValue ?? "").trim().length);
   return (
     <label className="field">
@@ -933,15 +985,17 @@ function LongText({ label, min, max, defaultValue, ...props }) {
       <textarea
         {...props}
         defaultValue={defaultValue}
-        minLength={min || undefined}
         maxLength={max}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${props.name}-error` : undefined}
         onChange={(event) => {
           setLength(event.target.value.trim().length);
-          event.target.setCustomValidity("");
+          onChange();
         }}
       />
-      <span className={length > 0 && length < min ? "text-length short" : "text-length"}>
-        {length < min ? `${min}자 이상 써 주세요 · ${length}/${min}자` : `${length}/${max}자`}
+      <span className="field-foot">
+        <FieldError name={props.name}>{error}</FieldError>
+        <span className="text-length">{min > 0 && `${min}자 이상 · `}{length}/{max}자</span>
       </span>
     </label>
   );
@@ -955,10 +1009,16 @@ function ProposalForm({ proposal, restarted, onRestart }) {
   const initial = proposal ?? { ...blankDraft, ...draft };
   const categoryLabel = useId();
   const [error, setError] = useState(null);
+  // 칸마다의 잘못. 고치기 시작하면 그 칸의 것만 지웁니다.
+  const [errors, setErrors] = useState({});
+  const fixed = (name) => setErrors(({ [name]: _, ...rest }) => rest);
+  const [optionalOpen, setOptionalOpen] = useState(
+    () => initial.instructorType !== "ANY" || Boolean((proposal ? initial.recommendedTeacher : initial.instructorName) || initial.referenceUrl),
+  );
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [category, setCategory] = useState(initial?.category ?? "IT");
-  const [grades, setGrades] = useState(initial?.targetGrades ?? [1, 2]);
+  const [category, setCategory] = useState(initial.category);
+  const [grades, setGrades] = useState(initial.targetGrades);
   const [capacity, setCapacity] = useState(String(initial?.capacity ?? 20));
   const [instructorType, setInstructor] = useState(initial?.instructorType ?? "INTERNAL");
   const [similar, setSimilar] = useState(null);
@@ -983,19 +1043,30 @@ function ProposalForm({ proposal, restarted, onRestart }) {
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (!grades.length) {
-      setError(new Error("대상 학년을 하나 이상 선택해 주세요."));
+    const length = (name) => f.get(name).trim().length;
+    const [min, max] = capacityRange;
+    const seats = Number(capacity);
+    // 화면에 놓인 순서대로 적습니다. 첫 번째 잘못으로 옮겨 갑니다.
+    const wrong = Object.entries({
+      title: length("title") < 2 && "수업명을 2자 이상 써 주세요.",
+      category: !category && "분류를 골라 주세요.",
+      grades: !grades.length && "대상 학년을 하나 이상 골라 주세요.",
+      capacity: !(Number.isInteger(seats) && seats >= min && seats <= max) && `${min}명에서 ${max}명 사이로 적어 주세요.`,
+      description: length("description") < textMin.description && `제안 사유를 ${textMin.description}자 이상 써 주세요.`,
+      activityPlan: length("activityPlan") < textMin.activityPlan && `활동 계획을 ${textMin.activityPlan}자 이상 써 주세요.`,
+      referenceUrl: !e.currentTarget.elements.referenceUrl.validity.valid && "https://로 시작하는 주소를 넣어 주세요.",
+    }).filter(([, message]) => message);
+    setErrors(Object.fromEntries(wrong));
+    if (wrong.length) {
+      const [[first]] = wrong;
+      if (first === "referenceUrl") setOptionalOpen(true);
+      const place = e.currentTarget.querySelector(`[name="${first}"], [data-field="${first}"] :is(button, input)`);
+      // 접힌 칸이면 펼쳐진 다음에 옮깁니다.
+      requestAnimationFrame(() => {
+        place.focus({ preventScroll: true });
+        place.scrollIntoView({ block: "center" });
+      });
       return;
-    }
-    // 빈칸으로 채운 글은 브라우저가 거르지 못합니다.
-    for (const name of ["description", "activityPlan"]) {
-      const area = e.currentTarget.elements[name];
-      const min = Math.max(area.minLength, 0);
-      if (area.value.trim().length < min) {
-        area.setCustomValidity(`${min}자 이상 써 주세요.`);
-        area.reportValidity();
-        return;
-      }
     }
     setBusy(true);
     setError(null);
@@ -1020,7 +1091,9 @@ function ProposalForm({ proposal, restarted, onRestart }) {
           })
         : await service.create({ ...fields, publishForSurvey: true, continueNew });
       if (!proposal) drafts.clear(user.id);
-      navigate(`/proposals/${p.id}`);
+      navigate(`/proposals/${p.id}`, {
+        state: { notice: proposal ? "제안을 고쳤어요." : "제안을 올렸어요. 이제 친구들이 관심을 표시할 수 있어요." },
+      });
     } catch (e) {
       // 비슷한 제안이 있으면 서버가 한 번 멈춥니다. 목록을 보여 주고 그래도 올릴지 묻습니다.
       if (e.code === "SIMILAR_PROPOSALS_FOUND") {
@@ -1071,7 +1144,7 @@ function ProposalForm({ proposal, restarted, onRestart }) {
           />
         </div>
       )}
-      <form className="editor-layout" ref={form} onSubmit={submit} onInput={saveDraft}>
+      <form className="editor-layout" ref={form} noValidate onSubmit={submit} onInput={saveDraft}>
         <div className="editor-main">
           <section className="panel stack">
             <h2>기본 정보</h2>
@@ -1081,17 +1154,24 @@ function ProposalForm({ proposal, restarted, onRestart }) {
                 aria-label="수업명"
                 name="title"
                 autoFocus={restarted}
-                required
-                minLength={2}
-                maxLength={30}
+                aria-invalid={errors.title ? true : undefined}
+                aria-describedby="title-length title-error"
+                maxLength={titleMax}
                 placeholder="예: 디스코드 봇 만들기 실습"
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setContinueNew(false);
+                  fixed("title");
                 }}
                 onBlur={proposal ? undefined : check}
               />
+              <span className="field-foot">
+                <FieldError name="title">{errors.title}</FieldError>
+                <span className="text-length" id="title-length" aria-live={title.length >= titleMax ? "polite" : undefined}>
+                  {title.length >= titleMax && "더 쓸 수 없어요 · "}{title.length}/{titleMax}자
+                </span>
+              </span>
             </label>
             {similar?.items?.length > 0 && (
               <div className="warning" role="status">
@@ -1105,17 +1185,27 @@ function ProposalForm({ proposal, restarted, onRestart }) {
                 </ul>
               </div>
             )}
-            <div className="field">
-              <span id={categoryLabel}>분류</span>
+            {title.trim() && (
+              <div className="poster-inline">
+                <Poster p={{ title: title.trim(), category, targetGrades: grades }} art={posterArt(category, settledTitle)} />
+              </div>
+            )}
+            <div className="field" data-field="category">
+              <span id={categoryLabel}>분류 <span className="required">*</span></span>
               <CategoryChips
                 labelledBy={categoryLabel}
                 options={Object.entries(categories)}
                 value={category}
-                onChange={setCategory}
+                describedBy={errors.category ? "category-error" : undefined}
+                onChange={(key) => {
+                  setCategory(key);
+                  fixed("category");
+                }}
               />
+              <FieldError name="category">{errors.category}</FieldError>
             </div>
             <div className="form-row">
-              <fieldset className="field">
+              <fieldset className="field" data-field="grades" aria-describedby={errors.grades ? "grades-error" : undefined}>
                 <legend>
                   대상 학년 <span className="required">*</span>
                 </legend>
@@ -1125,20 +1215,29 @@ function ProposalForm({ proposal, restarted, onRestart }) {
                       <input
                         type="checkbox"
                         checked={grades.includes(n)}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          fixed("grades");
                           setGrades(
                             e.target.checked
                               ? [...grades, n]
                               : grades.filter((v) => v !== n),
-                          )
-                        }
+                          );
+                        }}
                       />
                       {n}학년
                     </label>
                   ))}
                 </div>
+                <FieldError name="grades">{errors.grades}</FieldError>
               </fieldset>
-              <CapacityField value={capacity} onChange={setCapacity} />
+              <CapacityField
+                value={capacity}
+                error={errors.capacity}
+                onChange={(value) => {
+                  setCapacity(value);
+                  fixed("capacity");
+                }}
+              />
             </div>
           </section>
           <section className="panel stack">
@@ -1148,8 +1247,9 @@ function ProposalForm({ proposal, restarted, onRestart }) {
               aria-label="제안 사유"
               name="description"
               defaultValue={initial?.description}
-              required
-              min={demoMode ? 10 : 30}
+              min={textMin.description}
+              error={errors.description}
+              onChange={() => fixed("description")}
               max={500}
               placeholder="배우고 싶은 내용과 이유를 적어 주세요"
             />
@@ -1158,14 +1258,16 @@ function ProposalForm({ proposal, restarted, onRestart }) {
               aria-label="활동 계획"
               name="activityPlan"
               defaultValue={initial?.activityPlan}
-              required={!demoMode}
-              min={demoMode ? 0 : 30}
+              min={textMin.activityPlan}
+              error={errors.activityPlan}
+              onChange={() => fixed("activityPlan")}
               max={1000}
               placeholder="예: 1~3주차 기초 문법, 4~6주차 미니 프로젝트"
             />
           </section>
-          <section className="panel stack">
-            <h2>강사 추천</h2>
+          <details className="panel optional" open={optionalOpen} onToggle={(event) => setOptionalOpen(event.currentTarget.open)}>
+            <summary>강사 추천 · 참고 링크 <small>선택</small></summary>
+            <div className="stack">
             <fieldset className="field">
               <legend>희망 강사 유형</legend>
               <div className="segmented">
@@ -1198,10 +1300,18 @@ function ProposalForm({ proposal, restarted, onRestart }) {
               </label>
               <label className="field">
                 참고 링크 (선택)
-                <input name="referenceUrl" type="url" defaultValue={initial?.referenceUrl} placeholder="https://" />
+                <input
+                  name="referenceUrl"
+                  type="url"
+                  aria-invalid={errors.referenceUrl ? true : undefined}
+                  aria-describedby={errors.referenceUrl ? "referenceUrl-error" : undefined}
+                  onChange={() => fixed("referenceUrl")}
+                  defaultValue={initial?.referenceUrl} placeholder="https://" />
+                <FieldError name="referenceUrl">{errors.referenceUrl}</FieldError>
               </label>
             </div>
-          </section>
+            </div>
+          </details>
         </div>
         <aside>
           <section className="poster-preview" aria-label="포스터 미리보기">
@@ -1220,6 +1330,7 @@ function ProposalForm({ proposal, restarted, onRestart }) {
             <Link className="button quiet block" to={proposal ? `/proposals/${proposal.id}` : lastListing}>
               {proposal ? "취소" : "나가기"}
             </Link>
+            {!proposal && <p className="muted">쓰던 내용은 이 탭에 저장돼요. 탭을 닫거나 로그아웃하면 지워져요.</p>}
           </section>
         </aside>
       </form>
@@ -1227,227 +1338,12 @@ function ProposalForm({ proposal, restarted, onRestart }) {
   );
 }
 
-async function loadVotableProposals() {
-  const items = [];
-  let cursor;
-  do {
-    const page = await service.votableProposals({ cursor });
-    items.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor);
-  items.sort((a, b) => Date.parse(a.voteDeadline) - Date.parse(b.voteDeadline));
-  // 투표 하나의 응답을 못 받아도 나머지는 보여 줍니다. 못 받은 투표는 했다고도 안 했다고도 하지 않습니다.
-  return Promise.all(items.map(async (proposal) => ({ proposal, ...(await loadVoted(proposal.id)) })));
-}
-
-function loadVoted(id) {
-  return service.vote(id).then(
-    (vote) => ({ voted: hasVoted(vote), error: null }),
-    (error) => ({ voted: null, error }),
-  );
-}
-
-function Votes({ votes }) {
-  const [retried, setRetried] = useState({});
-  const [busy, setBusy] = useState(null);
-  const rows = votes.map((row) => (row.error && retried[row.proposal.id]) || row);
-  const pending = rows.filter(({ voted }) => voted === false);
-  const answered = rows.filter(({ voted }) => voted);
-  const failed = rows.filter(({ error }) => error);
-
-  async function retry(proposal) {
-    setBusy(proposal.id);
-    const result = await loadVoted(proposal.id);
-    setRetried((previous) => ({ ...previous, [proposal.id]: { proposal, ...result } }));
-    setBusy(null);
-  }
-  return (
-    <>
-      <section className="panel">
-        <h2>일정 투표할 수업 <small>{pending.length}건</small></h2>
-        {pending.map(({ proposal }) => <VoteRow key={proposal.id} proposal={proposal} />)}
-        {!pending.length && !failed.length && (
-          <p className="panel-empty">
-            {answered.length
-              ? "진행 중인 투표에 모두 응답했어요."
-              : "지금 진행 중인 일정 투표가 없어요."}
-          </p>
-        )}
-        {failed.map(({ proposal, error }) => (
-          <div className="activity-row" key={proposal.id}>
-            <Thumb p={proposal} />
-            <div>
-              <h3><Link to={`/proposals/${proposal.id}`}>{proposal.title}</Link></h3>
-              <small className="row-error" role="alert">내 응답을 불러오지 못했어요. {error.message}</small>
-            </div>
-            <button
-              type="button"
-              className="quiet"
-              aria-label={`${proposal.title} 다시 시도`}
-              disabled={busy !== null}
-              onClick={() => retry(proposal)}
-            >
-              {busy === proposal.id ? "확인 중…" : "다시 시도"}
-            </button>
-          </div>
-        ))}
-      </section>
-      {answered.length > 0 && (
-        <section className="panel">
-          <h2>응답한 투표 <small>{answered.length}건</small></h2>
-          {answered.map(({ proposal }) => <VoteRow key={proposal.id} proposal={proposal} voted />)}
-        </section>
-      )}
-    </>
-  );
-}
-
-function VoteRow({ proposal, voted = false }) {
-  return (
-    <div className="activity-row">
-      <Thumb p={proposal} />
-      <div>
-        <h3><Link to={`/proposals/${proposal.id}`}>{proposal.title}</Link></h3>
-        {proposal.voteDeadline && (
-          <small>
-            {date(proposal.voteDeadline)}{voted ? "까지 수정할 수 있어요" : " 마감"}
-          </small>
-        )}
-      </div>
-      <Link className={`button ${voted ? "quiet" : ""}`} to={`/proposals/${proposal.id}/vote`}>
-        {voted ? "응답 수정" : "투표하기"}
-      </Link>
-    </div>
-  );
-}
-
-function ActivityGroup({ title, items, empty }) {
-  return (
-    <section className="panel">
-      <h2>{title} <small>{items.length}건</small></h2>
-      {items.length ? (
-        items.map((p) => (
-          <Link className="activity-row" to={`/proposals/${p.id}`} key={p.id}>
-            <Thumb p={p} />
-            <div>
-              <h3>{p.title}</h3>
-              <small>{posterMeta(p)}</small>
-            </div>
-            <Tag p={p} />
-          </Link>
-        ))
-      ) : (
-        <p className="panel-empty">{empty}</p>
-      )}
-    </section>
-  );
-}
-
-// 요일은 신청 기록의 시간으로 정합니다. 수업 목록은 그림을 고를 분류를 얻는 데만 씁니다.
-async function loadMyTimetable() {
-  const [enrollments, open] = await Promise.all([
-    service.enrollments(),
-    service.courses().catch(() => ({ items: [] })),
-  ]);
-  const mine = enrollments.items.filter((enrollment) => enrollmentState(enrollment) !== "ENDED");
-  const courses = await loadMyCourses(open.items, mine);
-  return groupByDay(
-    mine.map((enrollment) => {
-      const course = courses.find(({ id }) => id === enrollment.proposalId);
-      return {
-        ...course,
-        ...enrollment,
-        courseTime: enrollment.courseTime ?? course?.courseTime,
-        stateLabel: enrollmentLabel(enrollment),
-        state: enrollmentState(enrollment),
-      };
-    }),
-  );
-}
-
-export function My() {
-  useTitle("내 활동");
-  const { user } = useContext(Auth);
-  const votes = useResource(loadVotableProposals);
-  const r = useResource(() =>
-    Promise.all([service.myInterests(), service.myProposals()]),
-  );
-  const timetable = useResource(loadMyTimetable);
-  return (
-    <section>
-      <div className="page-heading">
-        <div>
-          <h1>내 활동</h1>
-          <p className="subtitle">
-            {user.name}
-            {user.grade && ` · ${user.grade}학년${user.classNumber ? ` ${user.classNumber}반` : ""}`}
-          </p>
-        </div>
-      </div>
-      <div className="activity-layout">
-        <div>
-          <Resource resource={votes}>
-            {(items) => <Votes votes={items} />}
-          </Resource>
-          <Resource resource={r}>
-            {([interests, proposals]) => (
-              <>
-                <ActivityGroup
-                  title="관심 표시한 수업"
-                  items={interests.items}
-                  empty="목록에서 듣고 싶은 수업에 관심을 표시해 보세요."
-                />
-                <ActivityGroup
-                  title="내 제안"
-                  items={proposals.items}
-                  empty="아직 제안한 수업이 없어요."
-                />
-              </>
-            )}
-          </Resource>
-        </div>
-        <aside>
-          <section className="panel">
-            <h2>신청한 수업</h2>
-            <Resource resource={timetable}>
-              {(days) => (
-                <dl className="my-days">
-                  {days.map(({ day, items }) => (
-                    <div key={day ?? "undecided"}>
-                      <dt>{day ? `${day}요일` : "요일 미정"}</dt>
-                      <dd>
-                        {items.length ? (
-                          items.map((course) => (
-                            <Link to={`/proposals/${course.proposalId}`} key={course.id}>
-                              <Thumb p={course} />
-                              <span>
-                                {course.title}
-                                <small className={`enroll-state ${course.state}`}>{course.stateLabel}</small>
-                              </span>
-                            </Link>
-                          ))
-                        ) : (
-                          <span className="muted">비어 있어요</span>
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </Resource>
-            <Link className="button quiet block" to="/enrollments">수강신청 시간표 보기</Link>
-          </section>
-        </aside>
-      </div>
-    </section>
-  );
-}
-
 const guideSteps = [
-  ["제안", "배우고 싶은 수업을 올리면 바로 수요조사가 시작돼요. 듣고 싶은 친구들이 관심을 표시해요.", "CAREER", "sheets"],
-  ["선생님 접수", "학교 선생님이 제안을 맡고 투표할 요일과 마감 시각을 정해요.", "ETC", "stamp"],
-  ["일정 투표", "대상 학년 학생이 후보 시간마다 가능, 조정 가능, 불가능 중 하나로 답해요.", "ARTS_PE", "marks"],
-  ["개설\u00a0확정\u00a0· 수강신청", "투표가 끝나면 담당 선생님이 시간을 확정해요. 개설된 수업을 시간표에서 골라 신청해요.", "SUBJECT", "calendar"],
+  ["배우고 싶은 수업을 올리면 바로 수요조사가 시작돼요. 듣고 싶은 친구들이 관심을 표시해요.", "CAREER", "sheets"],
+  ["학교 선생님이 제안을 맡고 투표할 요일과 마감 시각을 정해요.", "ETC", "stamp"],
+  ["대상 학년 학생이 후보 시간마다 가능, 조정 가능, 불가능 중 하나로 답해요.", "ARTS_PE", "marks"],
+  ["투표가 끝나면 담당 선생님이 결과를 보고 수업 시간을 정해요.", "SUBJECT", "calendar"],
+  ["학교가 정한 신청일에 시간표에서 골라 신청해요. 관심 표시와 투표는 신청이 아니에요.", "IT", "cursor"],
 ];
 
 export function Guide() {
@@ -1457,14 +1353,14 @@ export function Guide() {
       <div className="page-heading">
         <div>
           <h1>이용 안내</h1>
-          <p className="subtitle">제안 하나가 방과후 수업이 되기까지 네 단계를 거쳐요.</p>
+          <p className="subtitle">제안 하나가 방과후 수업이 되기까지 다섯 단계를 거쳐요.</p>
         </div>
       </div>
       <ol>
-        {guideSteps.map(([title, text, category, art], index) => (
-          <li key={title}>
+        {guideSteps.map(([text, category, art], index) => (
+          <li key={art}>
             <div className={`poster cat-${category}`}>
-              <h2>{index + 1}. {title}</h2>
+              <h2>{index + 1}. {stepNames[index]}</h2>
               <PosterArt name={art} />
             </div>
             <p>{text}</p>

@@ -6,7 +6,8 @@ import { cleanAddress, isProposalNumber, demoDestination } from "./lib/address";
 import { returnFocusTo } from "./lib/focus";
 import { choices, drafts } from "./lib/draft";
 import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
-import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
+import { Home, Detail, NewProposal, EditProposal, Guide } from "./pages/Proposals";
+import { My } from "./pages/MyActivity";
 import { Vote, Results } from "./pages/Voting";
 import { Login, Signup, Welcome } from "./pages/Authentication";
 import { Notifications, NotificationsBell } from "./pages/Notifications";
@@ -348,8 +349,9 @@ export default function App() {
                 ) : (
                   !loading && !unverified && (
                     <>
-                      <Link to="/login">로그인</Link>
-                      {pathname !== "/signup" && (
+                      {/* 체험판에서는 로그인과 가입을 할 수 없어 체험으로만 보냅니다. */}
+                      {demoMode ? <Link className="button" to="/login">체험하기</Link> : <Link to="/login">로그인</Link>}
+                      {!demoMode && pathname !== "/signup" && (
                         <Link className="button" to="/signup">회원가입</Link>
                       )}
                     </>

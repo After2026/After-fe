@@ -1,4 +1,4 @@
-import { isEnrollmentOpen } from "./enrollmentSchedule.js";
+import { isEnrollmentOpen, timeLabel } from "./enrollmentSchedule.js";
 
 const KEY = "after.voting.v1";
 const SESSION_KEY = "after.demo.session";
@@ -383,7 +383,8 @@ export function createDemo(
           title: s.interests[p.id]
             ? "관심 수업이 개설됐어요"
             : "수업 개설이 확정됐어요",
-          message: `‘${p.title}’ 수업이 개설됐어요. 수강신청 일정을 확인해 주세요.`,
+          kind: "confirmed",
+          message: `‘${p.title}’ 수업이 ${timeLabel(p.courseTime) || "정해진 시간"}에 열려요.`,
           read: false,
           createdAt: new Date(now()).toISOString(),
         });
@@ -855,6 +856,20 @@ export function createDemo(
       const s = load();
       return {
         items: s.proposals.filter((p) => !p.withdrawnByAuthor && !isStudentProposal(p) && s.interests[p.id]),
+      };
+    },
+    // 투표가 끝난 뒤에도 남는 내 투표 기록
+    myVotes: async () => {
+      const s = load();
+      return {
+        items: s.proposals
+          .filter((p) => !p.withdrawnByAuthor && s.votes[p.id]?.length)
+          .map((p) => ({
+            ...p,
+            answers: (p.slots ?? []).flatMap(({ id, day }) =>
+              s.votes[p.id].filter(({ slotId }) => slotId === id).map(({ availability }) => ({ day, availability })),
+            ),
+          })),
       };
     },
     myProposals: async () => ({

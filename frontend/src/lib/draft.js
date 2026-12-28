@@ -8,8 +8,8 @@ export const blankDraft = {
   activityPlan: "",
   instructorName: "",
   referenceUrl: "",
-  category: "IT",
-  targetGrades: [1, 2],
+  category: "",
+  targetGrades: [],
   capacity: "20",
   instructorType: "ANY",
 };

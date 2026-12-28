@@ -25,10 +25,10 @@ const subjects = [
 // 맞는 낱말이 없을 때 쓰는 그림. 어느 수업에 붙어도 어색하지 않은 것만 둡니다.
 const fallback = {
   IT: ["cursor", "prompt"],
-  SUBJECT: ["book"],
-  ARTS_PE: ["rings"],
+  SUBJECT: ["book", "tiles"],
+  ARTS_PE: ["rings", "ribbon"],
   CAREER: ["stairs", "sheets"],
-  ETC: ["star"],
+  ETC: ["star", "tiles"],
 };
 
 export function posterArt(category, title = "") {

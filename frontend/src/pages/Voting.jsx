@@ -10,11 +10,13 @@ import {
   BackToPrevious,
   CourseHeading,
   ErrorBox,
+  Icon,
   Mark,
   Notice,
   Resource,
   SlotResult,
   date,
+  fewVotes,
   mostAvailable,
   useResource,
   useTitle,
@@ -77,6 +79,7 @@ function VoteForm({ p, v, reload }) {
   // 투표가 끝났으면 제출하지 못한 선택은 내 응답이 아닙니다.
   const answers = allowed ? picked : sent;
   const unsent = kept && allowed && unsentAnswers(picked, sent, v.slots);
+  const changed = v.slots.some(({ id }) => answers[id] !== sent[id]);
   const answered = v.slots.filter((s) => answers[s.id]).length;
   const complete = answered === v.slots.length;
 
@@ -137,7 +140,7 @@ function VoteForm({ p, v, reload }) {
               {closed
                 ? "투표가 끝나서 더는 응답을 바꿀 수 없어요."
                 : requiresInterest
-                  ? "수요조사에서 신청하겠다고 답한 대상 학년 학생만 투표할 수 있어요."
+                  ? "수요조사에서 듣고 싶다고 답한 대상 학년 학생만 투표할 수 있어요."
                   : "수업 대상 학년 학생만 투표할 수 있어요."}
             </p>
           )}
@@ -156,6 +159,7 @@ function VoteForm({ p, v, reload }) {
                       onChange={() => answer({ [slot.id]: value })}
                     />
                     <Mark value={value} />
+                    <Icon name="done" size={20} />
                     <span>
                       <b>{label}</b>
                     </span>
@@ -170,28 +174,32 @@ function VoteForm({ p, v, reload }) {
             <h2>내 응답</h2>
             <b>{answered}/{v.slots.length}</b>
           </div>
-          {unsent && <p className="unsent">고르던 선택이에요. 아직 제출하지 않았어요.</p>}
+          {unsent
+            ? <p className="unsent">이전에 선택한 내용을 불러왔어요. 아직 제출하지 않았어요.</p>
+            : submitted && !saved && !changed && (
+              <p className="saved-label"><Icon name="done" /><span>제출한 응답이에요{!closed && <small>마감 전까지 바꿀 수 있어요</small>}</span></p>
+            )}
           <div>
-            <button className="block" disabled={!allowed || busy || saved || !complete}>
+            <button className="block" disabled={!allowed || busy || saved || !complete || (submitted && !changed)}>
               {busy
                 ? "저장 중…"
                 : closed
                   ? "투표 마감"
-                  : saved
-                    ? "응답 완료"
+                  : saved || (submitted && !changed)
+                    ? "제출 완료"
                     : !complete
-                      ? "모든 요일에 답해 주세요"
+                      ? `${v.slots.length - answered}개 요일이 남았어요`
                       : submitted ? "수정한 응답 저장하기" : "투표 제출하기"}
             </button>
             <div role="status">
-              {saved && <p className="success">저장했어요. 마감 전까지 바꿀 수 있어요.</p>}
+              {saved && <p className="success">응답을 제출했어요. 마감 전까지 바꿀 수 있어요.</p>}
             </div>
             {error && <ErrorBox error={error} />}
           </div>
           <p className="muted">
             투표가 끝나면 {requiresInterest ? "학교에서" : "담당 선생님이"} 결과를 보고 수업 시간을 확정해요.
           </p>
-          <Link className="text-link" to={`/proposals/${p.id}/result`}>투표 결과 보기</Link>
+          <Link className={saved ? "button quiet block" : "text-link"} to={`/proposals/${p.id}/result`}>투표 결과 보기</Link>
         </aside>
       </form>
     </section>
@@ -240,9 +248,20 @@ export function Results() {
             <div className="results-layout">
               <section className="panel" aria-label="후보 시간별 결과">
                 {result.totalRespondents ? (
-                  result.slots.map((slot) => (
-                    <SlotResult key={slot.id} slot={slot} total={result.totalRespondents} most={slot.id === most} />
-                  ))
+                  <>
+                    {result.slots.map((slot) => (
+                      <SlotResult
+                        key={slot.id}
+                        slot={slot}
+                        total={result.totalRespondents}
+                        most={slot.id === most}
+                        mine={vote?.responses.find(({ slotId }) => slotId === slot.id)?.availability}
+                      />
+                    ))}
+                    {open && result.totalRespondents < fewVotes && (
+                      <p className="few-votes">아직 {result.totalRespondents}명만 응답했어요. 결과가 많이 바뀔 수 있어요.</p>
+                    )}
+                  </>
                 ) : (
                   <div className="results-empty">
                     <h2>아직 응답한 사람이 없어요</h2>
@@ -278,7 +297,7 @@ export function Results() {
                   </Link>
                 )}
                 {!confirmedTime && (
-                  <button type="button" className="quiet block" onClick={r.reload}>결과 새로고침</button>
+                  <button type="button" className="link-button refresh" onClick={r.reload}>결과 새로고침</button>
                 )}
               </aside>
             </div>

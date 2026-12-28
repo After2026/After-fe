@@ -18,11 +18,46 @@ export function isEnrollmentOpen(schedule, now = Date.now()) {
   return Boolean(schedule && now >= schedule.startsAt && now < schedule.endsAt);
 }
 
+export function enrollmentPhase(schedule, now = Date.now()) {
+  if (!schedule) return "undecided";
+  return now < schedule.startsAt ? "before" : now < schedule.endsAt ? "open" : "closed";
+}
+
+const monthDay = ({ date }) => {
+  const [, month, day] = date.split("-").map(Number);
+  return `${month}월 ${day}일`;
+};
+
+// 개설이 확정됐다고 바로 신청할 수 있는 것은 아니어서, 신청일을 따로 알립니다.
+export function enrollmentDayLabel(schedule, now) {
+  return {
+    undecided: () => "신청일 미정",
+    before: () => `${monthDay(schedule)} 신청`,
+    open: () => "오늘 신청",
+    closed: () => "신청 마감",
+  }[enrollmentPhase(schedule, now)]();
+}
+
+export function enrollmentNotice(schedule, now) {
+  return {
+    undecided: () => "수강신청일은 아직 정해지지 않았어요.",
+    before: () => `${monthDay(schedule)} 하루 동안 신청할 수 있어요.`,
+    open: () => "오늘 하루만 신청할 수 있어요.",
+    closed: () => "이번 수강신청은 끝났어요.",
+  }[enrollmentPhase(schedule, now)]();
+}
+
 // 방과후가 열리는 요일
 const courseDays = ["월", "수"];
 
 // 수업을 요일별로 묶습니다. 월·수는 수업이 없어도 보여 주고,
 // 서버가 다른 요일이나 요일 없는 수업을 주면 숨기지 않고 뒤에 붙입니다.
+// 월요일부터. 시간이 아직 없는 수업은 맨 뒤입니다.
+export function byWeekday(a, b) {
+  const order = ({ courseTime }) => "월화수목금토일".indexOf(timeLabel(courseTime)?.[0] || "-") + 1 || 8;
+  return order(a) - order(b);
+}
+
 export function groupByDay(courses) {
   const groups = courseDays.map((day) => ({ day, items: [] }));
   for (const course of courses) {

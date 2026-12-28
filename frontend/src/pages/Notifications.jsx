@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { service } from "../lib/service";
+import { service, enrollmentWindow } from "../lib/service";
+import { enrollmentNotice, isEnrollmentOpen } from "../lib/enrollmentSchedule";
 import { isPending } from "../lib/proposal";
 import { Auth, Icon, Notice, Resource, Tag, Thumb, useResource, useTitle, ErrorBox, date } from "../ui";
 
@@ -104,13 +105,11 @@ export function Notifications() {
                       {n.title}
                       {!n.read && <span>새 알림</span>}
                     </h2>
-                    <p>{n.message}</p>
+                    <p>{n.message}{student && n.kind === "confirmed" && ` ${enrollmentNotice(enrollmentWindow)}`}</p>
                     <small>{date(n.createdAt)}</small>
                   </div>
                   <div className="notification-actions">
-                    {n.proposalId && (
-                      <Link className="button small" to={`/proposals/${n.proposalId}`}>수업 보기</Link>
-                    )}
+                    {n.proposalId && <NextStep notification={n} student={student} />}
                     {!n.read && (
                       <button
                         type="button"
@@ -133,7 +132,7 @@ export function Notifications() {
               title="아직 알림이 없어요"
               actions={student && <Link className="button" to="/">수업 제안 둘러보기</Link>}
             >
-              {student && "관심을 표시한 수업이 개설되면 알려드려요."}
+              {student && "관심을 표시하거나 투표한 수업이 개설되면 알려드려요."}
             </Notice>
           )}
           {(history.length > 0 || data.nextCursor) && (
@@ -189,8 +188,22 @@ export function Notifications() {
   );
 }
 
+// 알림마다 이어서 할 일로 보냅니다.
+function NextStep({ notification: { kind, proposalId }, student }) {
+  const [to, label] =
+    student && kind === "confirmed" && isEnrollmentOpen(enrollmentWindow) ? [`/enrollments?course=${proposalId}`, "신청하러 가기"]
+    : student && ["vote-open", "vote-d1"].includes(kind) ? [`/proposals/${proposalId}/vote`, "투표하기"]
+    : !student && kind === "vote-ended" ? [`/teacher?id=${proposalId}`, "시간 확정하기"]
+    : [`/proposals/${proposalId}`, "수업 보기"];
+  return <Link className="button small" to={to}>{label}</Link>;
+}
+
 function WaitingCourses() {
-  const interests = useResource(() => service.myInterests());
+  // 관심 표시 없이 투표만 한 수업도 함께 기다립니다.
+  const interests = useResource(async () => {
+    const [{ items }, voted] = await Promise.all([service.myInterests(), service.myVotes().catch(() => ({ items: [] }))]);
+    return { items: [...items, ...voted.items.filter(({ id }) => !items.some((p) => p.id === id))] };
+  });
   return (
     <aside className="panel">
       <h2>기다리는 수업</h2>
@@ -212,6 +225,7 @@ function WaitingCourses() {
           );
         }}
       </Resource>
+      <Link className="text-link" to="/my">내 활동에서 모두 보기</Link>
     </aside>
   );
 }

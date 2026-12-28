@@ -188,6 +188,22 @@ const drawings = {
       ))}
     </g>
   ),
+  tiles: (
+    <>
+      <path className="art-pop" d="M20 210V130a80 80 0 0 1 80 80z" fill={b} />
+      <path className="art-pop" style={after(240)} d="M108 210a80 80 0 0 1 80-80v80z" fill={a} />
+      <circle className="art-pop" style={after(320)} cx="228" cy="170" r="32" fill={c} />
+      <path className="art-pop" style={after(400)} d="M108 42h80v80a80 80 0 0 1-80-80z" fill={b} />
+      <path className="art-pop" style={after(480)} d="M196 122V42a80 80 0 0 1 80 80z" fill={a} />
+    </>
+  ),
+  ribbon: (
+    <g transform="translate(-6 0)">
+      <path className="art-draw" pathLength="1" d="M20 214C40 90 120 220 150 110S230 60 290 90" stroke={a} strokeWidth="30" {...line} />
+      <path className="art-draw" style={after(300)} pathLength="1" d="M92 236c20-80 90-20 112-80s50-30 86-20" stroke={b} strokeWidth="30" {...line} />
+      <circle className="art-pop" style={after(700)} cx="88" cy="64" r="24" fill={c} />
+    </g>
+  ),
   dice: (
     <>
       <g className="art-turn" style={after(320)}>

@@ -37,7 +37,7 @@ test("a draft without a title keeps every changed field", () => {
     drafts.write(1, { ...blankDraft, ...change });
     assert.deepEqual(drafts.read(1), { ...blankDraft, ...change });
   }
-  drafts.write(1, { ...blankDraft, targetGrades: [2, 1] });
+  drafts.write(1, { ...blankDraft });
   assert.equal(drafts.read(1), null);
 });
 

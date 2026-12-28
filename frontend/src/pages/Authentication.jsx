@@ -1,32 +1,28 @@
 import { useState, useContext, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
+import { stepNames } from "../lib/progress";
 import { Auth, Logo, ErrorBox, Icon, useTitle } from "../ui";
 import WeekTimetable from "../WeekTimetable";
 import PosterWall from "../PosterWall";
 import PixelIcon from "../PixelIcon";
 import { DocumentButton } from "./Terms";
 
-const welcomeSteps = [
-  ["제안", "듣고 싶은 수업을 올리고 관심을 모아요.", "paper"],
-  ["일정 투표", "선생님이 맡으면 대상 학년이 가능한 시간에 투표해요.", "ballot"],
-  ["개설 확정", "선생님이 투표 결과를 보고 수업 시간을 정해요.", "calendar"],
-  ["수강신청", "신청일에 시간표에서 골라 신청해요.", "cursor"],
+const stepDetails = [
+  ["듣고 싶은 수업을 올리고 관심을 모아요.", "paper"],
+  ["선생님이 제안을 맡고 투표를 열어요.", "check"],
+  ["대상 학년이 가능한 시간에 투표해요.", "ballot"],
+  ["선생님이 투표 결과를 보고 수업 시간을 정해요.", "calendar"],
+  ["학교가 정한 신청일에 시간표에서 골라 신청해요.", "cursor"],
 ];
 
-const loginSteps = [
-  ["제안", "원하는 수업을 올리면 바로 수요조사가 시작돼요."],
-  ["일정 투표", "선생님이 제안을 맡으면 대상 학년이 투표해요."],
-  ["개설 확정", "담당 선생님이 투표 결과를 보고 시간을 확정해요."],
-];
-
-function AfterSteps({ steps }) {
+function AfterSteps({ pictured = false }) {
   return (
-    <ol className={steps[0][2] ? "after-steps pictured" : "after-steps"}>
-      {steps.map(([title, description, icon]) => (
-        <li key={title}>
-          {icon && <PixelIcon name={icon} />}
-          <b>{title}</b>
+    <ol className={pictured ? "after-steps pictured" : "after-steps"}>
+      {stepDetails.map(([description, icon], index) => (
+        <li key={icon}>
+          {pictured && <PixelIcon name={icon} />}
+          <b>{stepNames[index]}</b>
           <span>{description}</span>
         </li>
       ))}
@@ -66,8 +62,8 @@ export function Welcome() {
             직접 제안해서 열어요
           </h1>
           <p>
-            수업을 제안하고 친구들과 가능한 시간에 투표하세요. 시간이 정해지면
-            수강신청이 열려요.
+            수업을 제안하고 친구들과 가능한 시간에 투표하세요. 개설된 수업은
+            학교가 정한 신청일에 신청할 수 있어요.
           </p>
           <WelcomeActions />
         </div>
@@ -76,7 +72,7 @@ export function Welcome() {
       <div className="welcome-flow">
         <section>
           <h2>제안이 수업이 되기까지</h2>
-          <AfterSteps steps={welcomeSteps} />
+          <AfterSteps pictured />
         </section>
         <WeekTimetable />
       </div>
@@ -134,7 +130,7 @@ export function Login() {
             <br />
             이제 직접 열어요
           </h1>
-          <AfterSteps steps={loginSteps} />
+          <AfterSteps />
         </div>
         <PosterWall count={3} />
       </section>
@@ -144,6 +140,20 @@ export function Login() {
             account={temporary}
             onDone={async () => enter(await service.me(), destination)}
           />
+        ) : demoMode ? (
+          <div className="demo-choice">
+            <h2>가입 없이 둘러보기</h2>
+            <p>
+              {state?.from
+                ? "역할을 고르면 보려던 화면으로 바로 가요."
+                : "지금은 예시 데이터로 써 보는 체험판이에요."}
+            </p>
+            <button type="button" onClick={() => switchDemo("STUDENT")}>학생으로 체험하기</button>
+            <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>선생님으로 체험하기</button>
+            <p className="muted">
+              체험판에서는 로그인과 가입을 할 수 없어요. 학교에서 정식으로 열면 이 자리에서 로그인해요.
+            </p>
+          </div>
         ) : <div>
           <h2>로그인</h2>
           {expired && (
@@ -213,17 +223,6 @@ export function Login() {
               </p>
             )}
           </div>
-          {demoMode && (
-            <div className="demo-choice">
-              <p>가입 없이 둘러보기</p>
-              <button type="button" className="quiet" onClick={() => switchDemo("STUDENT")}>
-                학생으로 체험하기
-              </button>
-              <button type="button" className="quiet" onClick={() => switchDemo("TEACHER")}>
-                선생님으로 체험하기
-              </button>
-            </div>
-          )}
         </div>}
       </section>
     </div>
@@ -301,7 +300,7 @@ function NewPassword({ account, onDone }) {
         <p className="muted">영문, 숫자, 특수문자 중 두 가지 이상을 섞어 주세요. 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.</p>
         <label className="field">
           새 비밀번호
-          <input name="password" type="password" required minLength={8} autoFocus autoComplete="new-password" placeholder="영문·숫자 섞어 8자 이상" />
+          <input name="password" type="password" required minLength={8} autoFocus autoComplete="new-password" placeholder="8자 이상" />
         </label>
         <label className="field">
           새 비밀번호 확인
@@ -326,6 +325,7 @@ export function Signup() {
   const [optional, setOptional] = useState(false);
   const [usernameCheck, setCheck] = useState(null);
   const [username, setUsername] = useState("");
+  const [mismatch, setMismatch] = useState(false);
   // 확인을 여러 번 누르면 답이 뒤바뀌어 올 수 있습니다. 마지막으로 물은 것의 답만 씁니다.
   const lastCheck = useRef(0);
   async function check() {
@@ -373,7 +373,8 @@ export function Signup() {
     const f = new FormData(e.currentTarget);
     setError(null);
     if (f.get("password") !== f.get("confirm")) {
-      setError(new Error("비밀번호가 서로 달라요. 다시 확인해 주세요."));
+      setMismatch(true);
+      e.currentTarget.elements.confirm.focus();
       return;
     }
     if (!terms || !privacy) {
@@ -548,7 +549,8 @@ export function Signup() {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  placeholder="영문·숫자 섞어 8자 이상"
+                  aria-describedby="password-rule"
+                  placeholder="8자 이상"
                 />
               </label>
               <label className="field">
@@ -560,10 +562,14 @@ export function Signup() {
                   minLength={8}
                   autoComplete="new-password"
                   placeholder="한 번 더 입력"
+                  aria-invalid={mismatch || undefined}
+                  aria-describedby={mismatch ? "confirm-error" : undefined}
+                  onChange={() => setMismatch(false)}
                 />
+                {mismatch && <span className="field-invalid" id="confirm-error" role="alert">위에 쓴 비밀번호와 달라요.</span>}
               </label>
             </div>
-            <p className="muted">영문, 숫자, 특수문자 중 두 가지 이상을 섞어 주세요. 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.</p>
+            <p className="muted" id="password-rule">영문, 숫자, 특수문자 중 두 가지 이상을 섞어 주세요. 1234, abcd처럼 이어지는 글자는 쓸 수 없어요.</p>
           </section>
           <section className="panel stack">
             <h2>{teacher ? "선생님 정보" : "학생 정보"}</h2>

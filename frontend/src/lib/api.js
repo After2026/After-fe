@@ -47,6 +47,7 @@ function normalizeNotification(notification) {
   const english = !hangul.test(notification.title);
   return {
     ...notification,
+    kind,
     title: english ? notificationTitles[kind] ?? "수업 소식이 있어요" : notification.title,
     message: (notification.message ?? notification.body)
       ?.replace(/; time slot \d+$/, "")
@@ -334,6 +335,17 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch, { onSignedOut
         items: page.items.map((item) => normalizeProposal(
           item.proposal ? { ...item.proposal, myInterest: item.interest } : item,
         )),
+      };
+    },
+    // 투표가 끝난 뒤에도 남는 내 투표 기록
+    myVotes: async () => {
+      const page = await requestAll("/users/me/votes");
+      return {
+        ...page,
+        items: page.items.map(({ responses, ...item }) => ({
+          ...normalizeProposal(item),
+          answers: responses.map(({ dayOfWeek, availability }) => ({ day: weekdays[dayOfWeek - 1], availability })),
+        })),
       };
     },
     myProposals: () => requestAll("/users/me/proposals").then(normalizePage),
