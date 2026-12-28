@@ -105,23 +105,41 @@ button.link-button { min-height: 32px; padding: 0; border: 0; background: none; 
 
 /* 머리글 */
 .site-header { background: var(--blue); color: #fff; }
-.header-inner { display: flex; align-items: center; gap: 40px; max-width: 1168px; min-height: 64px; margin: 0 auto; padding: 0 24px; }
-.brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.brand strong { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.header-inner { display: flex; align-items: center; gap: 36px; max-width: 1168px; min-height: 76px; margin: 0 auto; padding: 0 24px; }
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.brand svg { flex: none; width: 20px; height: 32px; fill: #ffd84a; shape-rendering: crispEdges; }
+.brand strong { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
 .brand span { color: rgba(255, 255, 255, 0.82); font-size: 14px; }
-.site-header nav { display: flex; gap: 24px; }
-.site-header nav a { position: relative; padding: 20px 0; color: rgba(255, 255, 255, 0.85); font-size: 15px; font-weight: 500; white-space: nowrap; }
-@media (hover: hover) { .site-header nav a:hover { color: #fff; } }
-.site-header nav a::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #fff; scale: 0 1; transition: scale 260ms var(--ease); }
-.site-header nav a.active { color: #fff; font-weight: 700; }
-.site-header nav a.active::after { scale: 1 1; }
+.site-header nav + .account, .site-header nav { align-self: stretch; }
+/* 지금 메뉴는 아래 화면과 이어진 색인표처럼 보입니다. */
+.site-header nav { display: flex; align-items: flex-end; gap: 4px; }
+.site-header nav a { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px; border-radius: 8px 8px 0 0; color: rgba(255, 255, 255, 0.88); font-size: 15px; font-weight: 600; white-space: nowrap; transition: background-color 160ms var(--ease), color 160ms var(--ease); }
+@media (hover: hover) { .site-header nav a:not(.active):hover { background: var(--blue-dark); color: #fff; } }
+.site-header nav a.active { background: var(--page); color: var(--ink); font-weight: 700; }
+.site-header nav a.active .icon { color: var(--blue); }
+.site-header nav a:focus-visible { outline-offset: -4px; }
+.site-header nav a.active:focus-visible { outline-color: var(--blue); }
 .account { display: flex; align-items: center; gap: 16px; margin-left: auto; font-size: 15px; white-space: nowrap; }
 .account button.quiet { min-height: 32px; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.85); font-size: 14px; font-weight: 500; }
 @media (hover: hover) { .account button.quiet:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; } }
 .account .button { min-height: 36px; padding: 4px 16px; border-color: #fff; background: #fff; color: var(--blue); }
 @media (hover: hover) { .account .button:hover { background: var(--blue-tint); } }
 .site-header :focus-visible, .welcome-hero :focus-visible, .login-story :focus-visible { outline-color: #fff; }
-.profile { font-weight: 600; }
+.profile { display: grid; padding-left: 16px; border-left: 1px solid rgba(255, 255, 255, 0.35); line-height: 1.35; }
+.profile small { color: rgba(255, 255, 255, 0.85); font-size: 13px; }
+.profile b { font-size: 15px; font-weight: 700; }
+@media (hover: hover) { .profile:hover b { text-decoration: underline; text-underline-offset: 4px; } }
+
+/* 체험 모드 역할 전환 */
+.demo-bar { background: #14235c; color: #fff; }
+.demo-bar > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1168px; min-height: 52px; margin: 0 auto; padding: 0 24px; }
+.demo-bar p { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.demo-bar p span { color: rgba(255, 255, 255, 0.8); font-weight: 400; }
+.role-switch { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 8px; background: rgba(255, 255, 255, 0.14); }
+.role-switch button { min-height: 34px; padding: 0 16px; border: 0; border-radius: 5px; background: none; color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.role-switch button[aria-pressed="true"] { background: #ffd84a; color: var(--ink); font-weight: 700; cursor: default; }
+@media (hover: hover) { .role-switch button[aria-pressed="false"]:hover { background: rgba(255, 255, 255, 0.14); } }
+.role-switch button:focus-visible { outline-color: #fff; }
 .notification-bell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; }
 .notification-bell > span { position: absolute; top: 2px; right: 0; min-width: 18px; padding: 0 4px; border-radius: 9px; background: #fff; color: var(--red); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
 
@@ -372,6 +390,7 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .card-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 14px; }
 .card-meta em, .own-label { color: var(--blue); font-size: 14px; font-weight: 600; }
 .card-meter { margin-top: 4px; font-size: 14px; }
+.card-meter span { white-space: nowrap; }
 .card-meter b { font-size: 18px; }
 .card-body small { display: block; color: var(--ink-2); }
 .load-more { width: 100%; margin-top: 32px; }
@@ -588,8 +607,10 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 }
 
 @media (max-width: 960px) {
-  .header-inner { gap: 24px; }
-  .site-header nav { gap: 18px; }
+  .header-inner { gap: 20px; }
+  .site-header nav { gap: 0; }
+  .site-header nav a { padding: 0 11px; }
+  .site-header nav .icon { display: none; }
   .site-header .brand span { display: none; }
   .welcome-hero, .welcome-flow { grid-template-columns: minmax(0, 1fr); }
   .welcome-hero { gap: 40px; height: auto; padding-top: 56px; }
@@ -636,7 +657,13 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
   h1 { font-size: 28px; }
   main { padding: 24px 16px 40px; }
   .panel { padding: 20px; }
-  .header-inner { min-height: 56px; padding: 0 16px; }
+  .header-inner { min-height: 60px; padding: 0 16px; }
+  .brand { gap: 8px; }
+  .brand svg { width: 16px; height: 26px; }
+  .brand strong { font-size: 24px; }
+  .demo-bar > div { min-height: 48px; padding: 0 16px; }
+  .demo-bar p span { display: none; }
+  .role-switch button { padding: 0 12px; }
   .account { gap: 12px; }
   .site-header nav { display: none; }
   .page-heading { flex-direction: column; align-items: flex-start; gap: 16px; margin-bottom: 24px; }

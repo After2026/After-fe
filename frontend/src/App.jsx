@@ -55,12 +55,35 @@ function MainNav({ role, mobile = false }) {
             className={active ? "active" : undefined}
             aria-current={current ? "page" : active ? "location" : undefined}
           >
-            {mobile && <Icon name={icon} size={22} />}
+            <Icon name={icon} size={mobile ? 22 : 18} />
             <span>{mobile ? (mobileLabel ?? label) : label}</span>
           </Link>
         );
       })}
     </nav>
+  );
+}
+
+// 체험 모드에서만 쓰는 역할 전환기. 실제 서버에 연결한 앱에는 나오지 않습니다.
+function DemoBar({ role, onSwitch }) {
+  return (
+    <div className="demo-bar">
+      <div>
+        <p>체험 모드<span> · 예시 데이터로 둘러보는 중이에요</span></p>
+        <div className="role-switch" role="group" aria-label="체험할 역할">
+          {[["STUDENT", "학생 체험"], ["TEACHER", "선생님 체험"]].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={role === value}
+              onClick={() => role !== value && onSwitch(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -222,7 +245,6 @@ export default function App() {
   const welcomePage = pathname === "/" && !loading && !user && !expired && !unverified;
   const loginPage = pathname === "/login";
   const authPage = welcomePage || loginPage || pathname === "/signup";
-  const teacher = user?.role === "TEACHER";
 
   async function reload() {
     setLoading(true);
@@ -296,6 +318,7 @@ export default function App() {
         >
           본문으로 건너뛰기
         </a>
+        {demoMode && user && !authPage && <DemoBar role={user.role} onSwitch={switchDemo} />}
         {!loginPage && (
           <header className="site-header">
             <div className="header-inner">
@@ -306,9 +329,12 @@ export default function App() {
                   <>
                     <NotificationsBell />
                     <Link className="profile" to={homes[user.role] ?? "/my"}>
-                      {user.grade && user.classNumber
-                        ? `${user.grade}학년 ${user.classNumber}반`
-                        : user.name}
+                      <small>
+                        {user.role === "STUDENT"
+                          ? [user.grade && `${user.grade}학년`, user.classNumber && `${user.classNumber}반`].filter(Boolean).join(" ")
+                          : user.role === "TEACHER" ? "선생님" : "관리자"}
+                      </small>
+                      <b>{user.name}</b>
                     </Link>
                     <button type="button" className="quiet" onClick={logout}>
                       로그아웃
@@ -374,15 +400,6 @@ export default function App() {
             <Link to="/guide">이용 안내</Link>
             <Link to="/terms">이용약관</Link>
             <Link to="/privacy">개인정보</Link>
-            {demoMode && user && (
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => switchDemo(teacher ? "STUDENT" : "TEACHER")}
-              >
-                {teacher ? "학생 화면 체험" : "선생님 화면 체험"}
-              </button>
-            )}
           </footer>
         )}
       </div>

@@ -71,6 +71,10 @@ export function Mark({ value, size = 32 }) {
 export function Logo() {
   return (
     <Link className="brand" to="/">
+      {/* 앱 아이콘과 포스터에 쓰는 커서 그림 */}
+      <svg viewBox="0 0 8 13" aria-hidden="true">
+        <path d="M0 0h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-3v3h1v2h-2v-2h-1v-2h-1v1h-1v1h-1z" />
+      </svg>
       <strong>After</strong>
       <span>우리가 만드는 방과후</span>
     </Link>
@@ -361,7 +365,7 @@ export function Card({ p, interested = false, ownProposal = false }) {
         <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
         <p className="card-meter">
           관심 <b>{p.interestCount}</b>명
-          {showGoal && <span> · 개설 목표 {p.threshold}명</span>}
+          {showGoal && <> · <span>개설 목표 {p.threshold}명</span></>}
         </p>
         <small>
           {p.proposerName} 제안{deadline && ` · ${date(deadline, true)} 마감`}
