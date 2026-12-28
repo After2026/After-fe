@@ -5,8 +5,16 @@ export function cleanAddress(pathname) {
   try {
     path = decodeURIComponent(pathname);
   } catch {
-    // 잘린 %표기는 그대로 두고 아래에서 함께 뗍니다.
+    // 잘린 %표기는 아래에서 함께 뗍니다.
   }
-  const clean = path.match(/^[A-Za-z0-9/_-]*/)[0].replace(/(.)\/+$/, "$1") || "/";
+  const kept = path.match(/^[A-Za-z0-9/_-]*/)[0];
+  // 뒤에 영문이나 숫자가 또 있으면("/proposals/2.5") 붙은 글자가 아니라 잘못된 주소입니다.
+  if (/[A-Za-z0-9]/.test(path.slice(kept.length).replace(/%[0-9A-Fa-f]{0,2}/g, ""))) return null;
+  const clean = kept.replace(/(.)\/+$/, "$1") || "/";
   return clean === path ? null : clean;
+}
+
+// 서버의 번호는 1부터 시작하는 32비트 정수입니다. 벗어나면 물어볼 필요 없이 없는 제안입니다.
+export function isProposalNumber(id) {
+  return /^[1-9]\d{0,9}$/.test(id ?? "") && Number(id) <= 2147483647;
 }

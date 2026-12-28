@@ -72,6 +72,8 @@ const sampleActivityPlans = {
   7: "1~2주차: 원서 고르고 읽는 법 익히기\n3~6주차: 한 장씩 읽고 이야기 나누기\n7~8주차: 좋아하는 대목 소개하기",
   8: "1~2주차: 궁금한 점 정하고 설문 만들기\n3~5주차: 데이터 모으고 정리하기\n6~8주차: 그래프로 발표하기",
 };
+// 현직 개발자를 부르는 2번 수업만 외부 강사입니다.
+const sampleInstructorType = (id) => (id === 2 ? "EXTERNAL" : "INTERNAL");
 export const availability = {
   AVAILABLE: "가능",
   ADJUSTABLE: "조정 가능",
@@ -183,6 +185,7 @@ export function seed() {
   return {
     proposals: proposals.map((proposal) => ({
       ...proposal,
+      instructorType: sampleInstructorType(proposal.id),
       activityPlan: sampleActivityPlans[proposal.id],
     })),
     interests: { 2: { intentLevel: 2, comment: "" } },
@@ -222,6 +225,9 @@ export function createDemo(
         if (proposal.id === 1) proposal.capacity ??= 25;
         if (sampleActivityPlans[proposal.id]) {
           proposal.activityPlan ??= sampleActivityPlans[proposal.id];
+        }
+        if (sampleActivityPlans[proposal.id]) {
+          proposal.instructorType ??= sampleInstructorType(proposal.id);
         }
         const details = sampleCourseDetails[proposal.id];
         if (!details) continue;
@@ -444,7 +450,20 @@ export function createDemo(
           }),
       };
     },
-    enrollments: async () => ({ items: load().enrollments || [] }),
+    enrollments: async () => {
+      const s = load();
+      return {
+        items: (s.enrollments || []).map((enrollment) => {
+          const course = s.proposals.find(({ id }) => id === enrollment.proposalId);
+          return {
+            status: "CONFIRMED",
+            courseStatus: course?.status,
+            courseTime: course?.courseTime,
+            ...enrollment,
+          };
+        }),
+      };
+    },
     enroll: async (proposalId) => {
       requireEnrollmentOpen();
       const s = load(),
@@ -475,6 +494,7 @@ export function createDemo(
         id: Math.max(0, ...s.enrollments.map((e) => e.id)) + 1,
         proposalId: Number(proposalId),
         title: p.title,
+        status: "CONFIRMED",
       };
       s.enrollments.push(enrollment);
       save(s);

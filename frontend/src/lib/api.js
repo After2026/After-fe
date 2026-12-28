@@ -8,6 +8,9 @@ function normalizeSlot(slot) {
   };
 }
 
+// 서버의 "월 8~10교시"를 화면이 쓰는 "월요일 8~10교시"로 맞춥니다.
+const fullDay = (time) => time?.replace(/^([월화수목금토일]) /, "$1요일 ");
+
 function normalizeProposal(proposal) {
   return {
     ...proposal,
@@ -19,8 +22,7 @@ function normalizeProposal(proposal) {
     recommendedTeacher: proposal.recommendedTeacher ?? proposal.instructorName,
     instructorName: proposal.instructorName ?? proposal.confirmation?.instructorName ?? proposal.advisor?.name,
     referenceUrl: proposal.referenceUrl ?? proposal.referenceLinks?.[0],
-    // 서버의 "월 8~10교시"를 화면이 쓰는 "월요일 8~10교시"로 맞춥니다.
-    courseTime: (proposal.courseTime ?? proposal.schedule?.label)?.replace(/^([월화수목금토일]) /, "$1요일 "),
+    courseTime: fullDay(proposal.courseTime ?? proposal.schedule?.label),
     voteDeadline: proposal.voteDeadline ?? proposal.voteEndAt,
     surveyDeadline: proposal.surveyDeadline ?? proposal.surveyEndAt,
     requiresInterest: proposal.requiresInterest ??
@@ -132,6 +134,8 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch, { onSignedOut
     });
     return refreshing;
   }
+  // 갱신이 거절됐을 때만 로그인이 풀린 것입니다. 서버 장애나 연결 끊김은 그대로 알려 다시 시도하게 합니다.
+  const isSignedOut = ({ status, code }) => status === 401 || code === "PASSWORD_CHANGE_REQUIRED";
   // 목록 끝까지 받습니다. 시간표처럼 한 화면에 모두 보여야 하는 곳에 씁니다.
   async function requestAll(path) {
     const items = [];
@@ -169,7 +173,8 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch, { onSignedOut
     if (response.status === 401 && signedOut && retry && !path.startsWith("/auth/")) {
       const failure = await refreshSession().then(() => null, (error) => error);
       if (!failure) return request(path, { method, body }, false);
-      if (failure.status === 401 && path !== "/users/me") onSignedOut?.();
+      if (!isSignedOut(failure)) throw failure;
+      if (path !== "/users/me") onSignedOut?.();
     }
     if (!response.ok) {
       const error = new Error(errorMessage(data?.error, response.status));
@@ -196,13 +201,17 @@ export function createClient(baseUrl = "/api/v1", fetcher = fetch, { onSignedOut
       request(`/auth/username-check?${new URLSearchParams({ username })}`),
     signupCode: (code) => request(`/auth/signup-codes/${encodeURIComponent(code)}`),
     courses: () => requestAll("/enrollments/courses").then(normalizePage),
-    // 서버는 취소한 신청도 함께 돌려줍니다. 지금 유효한 신청만 남깁니다.
+    // 취소한 신청은 뺍니다. 시간은 신청 기록에 있는 것을 써서, 수업이 시작돼 목록에서 빠져도 요일을 압니다.
     enrollments: async () => {
       const { items } = await requestAll("/users/me/enrollments");
       return {
         items: items
-          .filter(({ status }) => !status || ["PENDING", "CONFIRMED"].includes(status))
-          .map((item) => ({ ...item, title: item.title ?? item.courseTitle })),
+          .filter(({ status }) => status !== "CANCELLED")
+          .map((item) => ({
+            ...item,
+            title: item.title ?? item.courseTitle,
+            courseTime: fullDay(item.courseTime ?? item.schedule?.label),
+          })),
       };
     },
     enroll: (proposalId) =>

@@ -280,3 +280,20 @@ test("a rejected form names the wrong fields and an outage is explained", async 
   const down = server(() => [502, null]);
   await assert.rejects(down.client.courses(), /서버에 문제가 생겼어요/);
 });
+test("an outage while refreshing is not mistaken for a lost session", async () => {
+  let signedOut = 0;
+  const answer = (status, code) => new Response(JSON.stringify({ error: { code, message: "x" } }), { status });
+  const outage = createClient("/api/v1", async (url) =>
+    url.endsWith("/auth/refresh") ? answer(503, "UNAVAILABLE") : answer(401, "TOKEN_EXPIRED"), { onSignedOut: () => (signedOut += 1) });
+  await assert.rejects(outage.myProposals(), (error) => error.status === 503 && /서버에 문제/.test(error.message));
+  await assert.rejects(outage.me(), { status: 503 });
+  assert.equal(signedOut, 0);
+});
+test("my enrollments carry their own schedule and drop cancelled ones", async () => {
+  const { client } = server(() => [200, { items: [
+    { id: 1, proposalId: 4, status: "PENDING", courseTitle: "백엔드", courseStatus: "RUNNING", schedule: { label: "월 8~10교시" } },
+    { id: 2, proposalId: 5, status: "CANCELLED", courseTitle: "취소" },
+  ], nextCursor: null }]);
+  const { items } = await client.enrollments();
+  assert.deepEqual(items.map(({ title, courseTime, status }) => [title, courseTime, status]), [["백엔드", "월요일 8~10교시", "PENDING"]]);
+});

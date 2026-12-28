@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useContext, startTransition } fro
 import { Link, Routes, Route, useLocation, useNavigate, useNavigationType, useParams, Navigate } from "react-router-dom";
 import { service, demoMode } from "./lib/service";
 import { pathOf, trail } from "./lib/trail";
-import { cleanAddress } from "./lib/address";
+import { cleanAddress, isProposalNumber } from "./lib/address";
 import { drafts } from "./lib/draft";
 import { Auth, ErrorBox, Logo, Icon, NotFound, Notice, places, useTitle } from "./ui";
 import { Home, Detail, NewProposal, EditProposal, My, Guide } from "./pages/Proposals";
@@ -11,6 +11,7 @@ import { Login, Signup, Welcome } from "./pages/Authentication";
 import { Notifications, NotificationsBell } from "./pages/Notifications";
 import { ConfirmedCourses, Enrollments, Teacher } from "./pages/Management";
 import { Admin } from "./pages/Admin";
+import { DocumentPage } from "./pages/Terms";
 
 const adminMenu = [{ path: "/admin", icon: "user", label: "가입 관리" }];
 // 학생이 아닌 사람이 로그인하면 처음 보는 화면
@@ -84,10 +85,26 @@ function WrongRole({ role }) {
   );
 }
 
+// 서버가 잠깐 답하지 않은 것뿐이면 로그인 화면으로 보내지 않고 이 자리에서 다시 확인합니다.
+function Unverified({ error, retry }) {
+  useTitle("연결 확인");
+  return (
+    <Notice
+      art="lens"
+      category="ETC"
+      title="지금은 서버에 연결할 수 없어요"
+      actions={<button type="button" onClick={retry}>다시 시도</button>}
+    >
+      {error.message} 다시 연결되면 보던 화면이 열려요.
+    </Notice>
+  );
+}
+
 function Protected({ children, role }) {
-  const { user, loading } = useContext(Auth);
+  const { user, loading, unverified, retry } = useContext(Auth);
   const location = useLocation();
   if (loading) return <p className="loading" role="status">불러오는 중…</p>;
+  if (unverified) return <Unverified error={unverified} retry={retry} />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   const mine = user.role === "SUPER_ADMIN" ? "ADMIN" : user.role;
   if (role && mine !== role) return <WrongRole role={role} />;
@@ -131,16 +148,60 @@ function scrollTo(target) {
   return stop;
 }
 
-function Missing() {
+// 목록에서 연 링크를 기억해 두고, 뒤로 오면 그 링크에 다시 초점을 둡니다.
+// 목록은 다시 받는 동안 비어 있으므로 링크가 나타날 때까지 잠깐 기다립니다.
+function useReturnFocus() {
+  const { key } = useLocation();
+  const type = useNavigationType();
+  useEffect(() => {
+    const main = document.getElementById("main");
+    const links = (href) => [...main.querySelectorAll("a[href]")].filter((link) => link.getAttribute("href") === href);
+    const leave = (event) => {
+      const link = event.target.closest?.("a[href]");
+      if (!link || !main.contains(link)) return;
+      const href = link.getAttribute("href");
+      trail.leaveBy({ href, nth: links(href).indexOf(link) });
+    };
+    document.addEventListener("click", leave, true);
+    const target = type === "POP" ? trail.link() : null;
+    let stop;
+    if (target) {
+      const restore = () => {
+        const free = [document.body, main, null].includes(document.activeElement);
+        const link = links(target.href)[target.nth];
+        if (free && !link) return;
+        if (free) link.focus({ preventScroll: true });
+        stop();
+      };
+      const observer = new MutationObserver(restore);
+      const timer = window.setTimeout(() => stop(), 4000);
+      const touches = ["pointerdown", "keydown"];
+      stop = () => {
+        observer.disconnect();
+        window.clearTimeout(timer);
+        touches.forEach((name) => window.removeEventListener(name, stop));
+      };
+      touches.forEach((name) => window.addEventListener(name, stop));
+      observer.observe(main, { childList: true, subtree: true });
+      restore();
+    }
+    return () => {
+      document.removeEventListener("click", leave, true);
+      stop?.();
+    };
+  }, [key]);
+}
+
+function Missing({ title = "페이지를 찾을 수 없어요" }) {
   const { pathname, search } = useLocation();
   const address = cleanAddress(pathname);
   if (address) return <Navigate to={address + search} replace />;
-  return <NotFound title="페이지를 찾을 수 없어요" />;
+  return <NotFound title={title} />;
 }
 
 // 제안 번호 자리에 숫자가 아닌 것이 오면 서버에 묻지 않고 없는 화면으로 봅니다.
 function Numbered({ children }) {
-  return /^\d+$/.test(useParams().id) ? children : <Missing />;
+  return isProposalNumber(useParams().id) ? children : <Missing title="수업을 찾을 수 없어요" />;
 }
 
 // 이미 로그인한 사람이 로그인·가입 화면을 열면 하던 곳으로 보냅니다.
@@ -155,9 +216,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expired, setExpired] = useState(false);
+  const [unverified, setUnverified] = useState(null);
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const welcomePage = pathname === "/" && !loading && !user && !expired;
+  const welcomePage = pathname === "/" && !loading && !user && !expired && !unverified;
   const loginPage = pathname === "/login";
   const authPage = welcomePage || loginPage || pathname === "/signup";
   const teacher = user?.role === "TEACHER";
@@ -166,11 +228,11 @@ export default function App() {
     setLoading(true);
     try {
       setUser(await service.me());
-      setError(null);
+      setUnverified(null);
     } catch (e) {
       setUser(null);
       // 임시 비밀번호로 들어와 아직 바꾸지 않았으면 로그인부터 다시 합니다.
-      if (e.status !== 401 && e.code !== "PASSWORD_CHANGE_REQUIRED") setError(e);
+      setUnverified(e.status === 401 || e.code === "PASSWORD_CHANGE_REQUIRED" ? null : e);
     } finally {
       setLoading(false);
     }
@@ -188,6 +250,7 @@ export default function App() {
     return () => window.removeEventListener("after:signed-out", signOut);
   }, []);
   useScrollPosition();
+  useReturnFocus();
 
   // 사용자와 화면을 한 번에 바꿉니다. 따로 바꾸면 로그인 화면이나 권한 안내가 잠깐 스칩니다.
   function enter(nextUser, to) {
@@ -195,6 +258,7 @@ export default function App() {
     startTransition(() => {
       setUser(nextUser);
       setError(null);
+      setUnverified(null);
       setExpired(false);
     });
   }
@@ -220,7 +284,7 @@ export default function App() {
   }
 
   return (
-    <Auth.Provider value={{ user, loading, expired, enter, switchDemo }}>
+    <Auth.Provider value={{ user, loading, expired, unverified, retry: reload, enter, switchDemo }}>
       <div className={`app-shell ${welcomePage ? "welcome-shell" : ""}`}>
         <a
           className="skip-link"
@@ -251,7 +315,7 @@ export default function App() {
                     </button>
                   </>
                 ) : (
-                  !loading && (
+                  !loading && !unverified && (
                     <>
                       <Link to="/login">로그인</Link>
                       {pathname !== "/signup" && (
@@ -265,7 +329,7 @@ export default function App() {
           </header>
         )}
         <main id="main" tabIndex={-1} className={loginPage ? "login-main" : undefined}>
-          {error && <ErrorBox error={error} retry={reload} />}
+          {error && <ErrorBox error={error} />}
           <Routes>
             <Route
               path="/"
@@ -282,6 +346,8 @@ export default function App() {
             <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
             <Route path="/signup" element={<SignedOutOnly><Signup /></SignedOutOnly>} />
             <Route path="/guide" element={<Guide />} />
+            <Route path="/terms" element={<DocumentPage name="terms" />} />
+            <Route path="/privacy" element={<DocumentPage name="privacy" />} />
             <Route path="/notifications" element={<Protected><Notifications /></Protected>} />
             <Route path="/my" element={<Protected role="STUDENT"><My /></Protected>} />
             <Route path="/votes" element={<Navigate to="/my" replace />} />
@@ -306,6 +372,8 @@ export default function App() {
                 : "After · 우리가 만드는 방과후"}
             </span>
             <Link to="/guide">이용 안내</Link>
+            <Link to="/terms">이용약관</Link>
+            <Link to="/privacy">개인정보</Link>
             {demoMode && user && (
               <button
                 type="button"

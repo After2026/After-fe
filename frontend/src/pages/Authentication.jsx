@@ -1,9 +1,10 @@
-import { useState, useContext, useEffect } from "react";
+import { useState, useContext, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { service, demoMode } from "../lib/service";
 import { Auth, Logo, ErrorBox, Icon, useTitle } from "../ui";
 import WeekTimetable from "../WeekTimetable";
 import PosterWall from "../PosterWall";
+import { DocumentButton } from "./Terms";
 
 const welcomeSteps = [
   ["제안", "듣고 싶은 수업을 올리고 관심을 모아요."],
@@ -140,7 +141,7 @@ export function Login() {
           <h2>로그인</h2>
           {expired && (
             <p className="warning" role="status">
-              오래 쓰지 않아 로그인이 풀렸어요. 다시 로그인하면 보던 화면으로 돌아가요.
+              로그인이 풀렸어요. 다시 로그인하면 보던 화면으로 돌아가요.
             </p>
           )}
           <form className="stack" onSubmit={submit}>
@@ -231,6 +232,20 @@ const signupSteps = {
 function NewPassword({ account, onDone }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // 바꾸기에 성공한 비밀번호. 그 뒤 로그인만 실패하면 바꾸기는 다시 보내지 않고 로그인만 다시 합니다.
+  const [changed, setChanged] = useState(null);
+  async function signIn(password) {
+    setBusy(true);
+    setError(null);
+    try {
+      await service.login({ ...account, password });
+      await onDone();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -247,13 +262,29 @@ function NewPassword({ account, onDone }) {
         newPassword,
         passwordConfirm: newPassword,
       });
-      await service.login({ ...account, password: newPassword });
-      await onDone();
     } catch (e) {
       setError(e);
-    } finally {
       setBusy(false);
+      return;
     }
+    setChanged(newPassword);
+    await signIn(newPassword);
+  }
+  if (changed) {
+    return (
+      <div>
+        <h2>비밀번호를 바꿨어요</h2>
+        <div className="stack">
+          <p role="status">
+            {busy ? "새 비밀번호로 로그인하고 있어요." : "로그인만 하지 못했어요. 비밀번호를 다시 바꾸지 않아도 돼요."}
+          </p>
+          {error && <ErrorBox error={error} />}
+          <button type="button" className="block" disabled={busy} onClick={() => signIn(changed)}>
+            {busy ? "로그인 중…" : "새 비밀번호로 로그인"}
+          </button>
+        </div>
+      </div>
+    );
   }
   return (
     <div>
@@ -288,14 +319,18 @@ export function Signup() {
   const [optional, setOptional] = useState(false);
   const [usernameCheck, setCheck] = useState(null);
   const [username, setUsername] = useState("");
+  // 확인을 여러 번 누르면 답이 뒤바뀌어 올 수 있습니다. 마지막으로 물은 것의 답만 씁니다.
+  const lastCheck = useRef(0);
   async function check() {
     if (!username.trim()) return;
+    const turn = ++lastCheck.current;
     try {
       const result = await service.usernameCheck(username);
+      if (turn !== lastCheck.current) return;
       setCheck({ username, available: result.available });
       setError(null);
     } catch (e) {
-      setError(e);
+      if (turn === lastCheck.current) setError(e);
     }
   }
   const [studentNumber, setStudentNumber] = useState("");
@@ -465,6 +500,7 @@ export function Signup() {
                   onChange={(e) => {
                     setUsername(e.target.value);
                     setCheck(null);
+                    lastCheck.current += 1;
                   }}
                   required
                   minLength={4}
@@ -572,19 +608,22 @@ export function Signup() {
               모두 동의
             </label>
             {[
-              ["이용약관 동의 (필수)", terms, setTerms, true],
-              ["개인정보 수집·이용 동의 (필수)", privacy, setPrivacy, true],
-              ["알림 수신 동의 (선택)", optional, setOptional, false],
-            ].map(([label, value, set, required]) => (
-              <label className="choice" key={label}>
-                <input
-                  type="checkbox"
-                  required={required}
-                  checked={value}
-                  onChange={(e) => set(e.target.checked)}
-                />
-                {label}
-              </label>
+              ["이용약관 동의 (필수)", terms, setTerms, "terms"],
+              ["개인정보 수집·이용 동의 (필수)", privacy, setPrivacy, "privacy"],
+              ["알림 수신 동의 (선택)", optional, setOptional],
+            ].map(([label, value, set, name]) => (
+              <div className="term" key={label}>
+                <label className="choice">
+                  <input
+                    type="checkbox"
+                    required={Boolean(name)}
+                    checked={value}
+                    onChange={(e) => set(e.target.checked)}
+                  />
+                  {label}
+                </label>
+                {name && <DocumentButton name={name} />}
+              </div>
             ))}
           </section>
           {error && <ErrorBox error={error} />}

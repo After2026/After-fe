@@ -247,7 +247,7 @@ export function Dialog({ open, onClose, title, children }) {
 }
 
 // 되돌릴 수 없는 일을 하기 전에 한 번 더 묻는 버튼
-export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onConfirm }) {
+export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onConfirm, className = "danger" }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -267,7 +267,7 @@ export function ConfirmButton({ label, title, text, confirmLabel, busyLabel, onC
 
   return (
     <>
-      <button type="button" className="danger" onClick={() => setOpen(true)}>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
         {label}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={title}>
@@ -309,7 +309,7 @@ export function Progress({ value, max = 20 }) {
 
 export function Thumb({ p }) {
   return (
-    <span className={`thumb cat-${p.category}`}>
+    <span className={`thumb cat-${p.category ?? "ETC"}`}>
       <PosterArt category={p.category} title={p.title} />
     </span>
   );
@@ -321,10 +321,11 @@ export function posterMeta({ category, targetGrades }) {
     .join(" · ");
 }
 
-export function Poster({ p, placeholder, art = posterArt(p.category, p.title) }) {
+// sample은 실제로 올라온 제안이 아니라 소개용으로 만든 포스터입니다.
+export function Poster({ p, placeholder, sample = false, art = posterArt(p.category, p.title) }) {
   return (
-    <div className={`poster cat-${p.category}`}>
-      <p className="poster-meta">{posterMeta(p)}</p>
+    <div className={`poster cat-${p.category ?? "ETC"}`}>
+      <p className="poster-meta">{sample && "예시 · "}{posterMeta(p)}</p>
       <h3 className={!p.title ? "poster-placeholder" : p.title.length > 18 ? "long" : undefined}>
         {p.title || placeholder}
       </h3>
@@ -359,8 +360,8 @@ export function Card({ p, interested = false, ownProposal = false }) {
         </p>
         <Progress value={p.interestCount} max={showGoal ? p.threshold : p.capacity} />
         <p className="card-meter">
-          관심 <b>{p.interestCount}</b>
-          {showGoal ? ` / ${p.threshold}명` : "명"}
+          관심 <b>{p.interestCount}</b>명
+          {showGoal && <span> · 개설 목표 {p.threshold}명</span>}
         </p>
         <small>
           {p.proposerName} 제안{deadline && ` · ${date(deadline, true)} 마감`}

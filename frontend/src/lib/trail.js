@@ -33,6 +33,11 @@ export function createTrail(saved) {
     remember(y) {
       if (entries[index]) entries[index].y = y;
     },
+    // 뒤로 왔을 때 초점을 돌려줄 링크. 같은 주소의 링크가 여럿이면 몇 번째인지까지 봅니다.
+    leaveBy(link) {
+      if (entries[index]) entries[index].link = link;
+    },
+    link: () => entries[index]?.link ?? null,
     cameFrom: (url) => entries[index - 1]?.url === url,
     // 이 화면에 오기 전에 들른 주소를 가까운 것부터 돌려줍니다. 아직 visit 전인 새 화면이면 지금 화면부터입니다.
     before(key) {

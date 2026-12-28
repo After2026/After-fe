@@ -198,6 +198,7 @@ input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.5; cursor: not
 .field-valid, .field-invalid { margin-top: 8px; font-size: 14px; font-weight: 500; }
 .text-length { display: block; margin-top: 6px; color: var(--ink-2); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
 .text-length.short { color: var(--red); }
+.activity-row small.row-error { color: var(--red); }
 .draft-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
 .login-form .warning { margin-bottom: 20px; }
 .field-valid { color: var(--green); }
@@ -286,6 +287,7 @@ button.chip[class*="cat-"][aria-pressed="true"]::before { background: var(--art-
 .welcome-flow .after-steps { margin-top: 8px; }
 .welcome-flow .after-steps li { padding: 20px 0; border-bottom: 1px solid var(--line); }
 .welcome-flow .after-steps span { color: var(--ink-2); }
+.week h2 small { margin-left: 4px; color: var(--ink-2); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .week-days { display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px; border-radius: 8px; background: var(--paper); overflow: hidden; }
 .week-day + .week-day { border-left: 1px solid var(--line); }
 .week-day > h3 { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 800; }
@@ -320,7 +322,19 @@ main.login-main { max-width: none; padding: 0; }
 .signup-layout .timeline { margin: 28px 0 24px; }
 .signup-layout form > .warning { margin-bottom: 16px; }
 .student-fields { grid-template-columns: 2fr 2fr 1fr 1fr; gap: 20px 12px; }
-.terms .choice:first-of-type { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.terms > .choice { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.term { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.term .link-button { flex: none; color: var(--blue); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.document section { margin-top: 20px; }
+.document :is(h2, h3) { margin-bottom: 6px; font-size: 16px; font-weight: 700; }
+.document li { position: relative; padding-left: 14px; font-size: 15px; line-height: 1.7; }
+.document li::before { content: ""; position: absolute; top: 0.8em; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-3); }
+.document-page { max-width: 760px; }
+.document-page .text-link { display: inline-block; margin-top: 20px; }
+.approval-list { max-height: 240px; margin-top: 16px; padding: 4px 16px; border: 1px solid var(--line); border-radius: var(--radius); overflow-y: auto; }
+.approval-list li { padding: 8px 0; color: var(--ink-2); font-size: 15px; }
+.approval-list li + li { border-top: 1px solid var(--line); }
+.approval-list b { color: var(--ink); }
 
 /* 진행 단계 */
 .timeline li { position: relative; padding: 0 0 20px 32px; color: var(--ink-2); font-size: 15px; line-height: 22px; }
@@ -380,6 +394,7 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .status-panel .tag { font-size: 18px; }
 .demand { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; color: var(--ink-2); }
 .demand strong { color: var(--ink); font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+.demand-goal { margin-bottom: 8px; color: var(--ink-2); font-size: 15px; }
 .demand ~ .muted { margin-top: 8px; }
 .under-button { margin-top: 8px; color: var(--ink-2); font-size: 14px; text-align: center; }
 .status-panel > [role="status"]:empty { display: none; }
@@ -465,6 +480,10 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .my-days dd { display: grid; gap: 8px; }
 .my-days a { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; line-height: 1.4; }
 @media (hover: hover) { .my-days a:hover { color: var(--blue); } }
+.my-days a small { display: block; font-size: 14px; font-weight: 600; }
+.enroll-state { color: var(--ink-2); }
+.enroll-state.CONFIRMED { color: var(--green); }
+.enroll-state.REJECTED, .enroll-state.CLOSED { color: var(--red); }
 .my-days .thumb { width: 44px; height: 44px; }
 .notification-list { display: grid; gap: 8px; }
 .notification-list li { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 24px; border-radius: 8px; background: var(--paper); }
@@ -519,6 +538,8 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
   .enroll-ticket .poster .poster-art { width: 52%; height: 84%; }
 }
 .enroll-stamp { position: absolute; right: 12px; bottom: 12px; display: grid; place-content: center; width: 84px; height: 84px; border: 4px solid var(--blue); border-radius: 50%; background: #fff; color: var(--blue); font-size: 18px; font-weight: 800; line-height: 1.15; text-align: center; rotate: -10deg; }
+.enroll-stamp.PENDING { border-style: dashed; border-color: var(--ink-2); color: var(--ink-2); }
+.enroll-rejected { margin-top: 4px; color: var(--red); font-size: 14px; }
 .enroll-time { margin-top: 12px; font-size: 20px; font-weight: 800; }
 .enroll-ticket em { color: var(--blue); font-weight: 600; }
 .enroll-seats { margin: 12px 0 8px; font-size: 15px; }

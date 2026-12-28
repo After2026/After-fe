@@ -16,13 +16,13 @@ const days = [
 export default function WeekTimetable() {
   return (
     <section className="week">
-      <h2>개설되면 시간표에 올라가요</h2>
+      <h2>개설되면 시간표에 올라가요 <small>예시 시간표</small></h2>
       <div className="week-days">
         {days.map(([day, courses]) => (
           <div className="week-day" key={day}>
             <h3>{day} <span>8~10교시</span></h3>
             <div aria-hidden="true">
-              {courses.map((course) => <Poster p={course} key={course.title} />)}
+              {courses.map((course) => <Poster p={course} sample key={course.title} />)}
             </div>
           </div>
         ))}

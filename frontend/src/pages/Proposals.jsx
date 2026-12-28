@@ -5,7 +5,9 @@ import { hasVoted, listingStatuses, proposalSorts, readListing, writeListing } f
 import { groupByDay, isEnrollmentOpen, timeLabel } from "../lib/enrollmentSchedule";
 import { isConfirmedCourse, isTeacherVote } from "../lib/proposal";
 import { posterArt } from "../lib/poster";
-import { drafts } from "../lib/draft";
+import { blankDraft, drafts } from "../lib/draft";
+import { enrollmentLabel, enrollmentState } from "../lib/enrollment";
+import { loadMyCourses } from "./Management";
 import PosterArt from "../PosterArt";
 import {
   Auth,
@@ -473,7 +475,7 @@ export function Detail() {
                   {[
                     ["수업 대상", gradeLabel(p.targetGrades)],
                     ["희망 정원", `${p.capacity || 20}명`],
-                    ["희망 강사", instructorTypeLabel[p.instructorType] ?? "교내 교사"],
+                    ["희망 강사", instructorTypeLabel[p.instructorType] ?? "미정"],
                     ["수업 시기", "학기 중 방과후"],
                   ].map(([term, value]) => (
                     <div key={term}>
@@ -552,8 +554,9 @@ function StatusPanel({ p, user, reload }) {
       {p.status === "SURVEYING" && (
         <div>
           <p className="demand">
-            {goal && "관심"} <strong>{p.interestCount}</strong> {goal ? `/ ${goal}명` : "명이 관심 있어요"}
+            <strong>{p.interestCount}</strong>명이 관심 있어요
           </p>
+          {goal && <p className="demand-goal">개설 목표 {goal}명</p>}
           {goal && <Progress value={p.interestCount} max={goal} />}
           {!p.awaitingTeacher && p.surveyDeadline && (
             <p className="muted">{date(p.surveyDeadline)} 마감</p>
@@ -794,7 +797,7 @@ function InterestForm({ p, close, onSaved }) {
 export function NewProposal() {
   useTitle("새 수업 제안");
   const [round, setRound] = useState(0);
-  return <ProposalForm key={round} onRestart={() => setRound(round + 1)} />;
+  return <ProposalForm key={round} restarted={round > 0} onRestart={() => setRound(round + 1)} />;
 }
 
 export function EditProposal() {
@@ -899,12 +902,12 @@ function LongText({ label, min, max, defaultValue, ...props }) {
   );
 }
 
-function ProposalForm({ proposal, onRestart }) {
+function ProposalForm({ proposal, restarted, onRestart }) {
   const navigate = useNavigate();
   const { user } = useContext(Auth);
   const form = useRef(null);
   const [draft] = useState(() => (proposal ? null : drafts.read(user.id)));
-  const initial = proposal ?? draft;
+  const initial = proposal ?? { ...blankDraft, ...draft };
   const categoryLabel = useId();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -1007,19 +1010,21 @@ function ProposalForm({ proposal, onRestart }) {
         </div>
       </div>
       {draft && (
-        <p className="success draft-note" role="status">
-          쓰던 내용을 불러왔어요.
-          <button
-            type="button"
+        <div className="success draft-note">
+          <span role="status">쓰던 내용을 불러왔어요.</span>
+          <ConfirmButton
             className="link-button"
-            onClick={() => {
+            label="지우고 새로 쓰기"
+            title="쓰던 내용을 지울까요?"
+            text="지금까지 쓴 내용이 모두 사라지고 되돌릴 수 없어요."
+            confirmLabel="지우기"
+            busyLabel="지우는 중…"
+            onConfirm={() => {
               drafts.clear(user.id);
               onRestart();
             }}
-          >
-            지우고 새로 쓰기
-          </button>
-        </p>
+          />
+        </div>
       )}
       <form className="editor-layout" ref={form} onSubmit={submit} onInput={saveDraft}>
         <div className="editor-main">
@@ -1030,6 +1035,7 @@ function ProposalForm({ proposal, onRestart }) {
               <input
                 aria-label="수업명"
                 name="title"
+                autoFocus={restarted}
                 required
                 minLength={2}
                 maxLength={30}
@@ -1184,13 +1190,70 @@ async function loadVotableProposals() {
     items.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
-  const voted = await Promise.all(
-    items.map(({ id }) => service.vote(id).then(hasVoted)),
+  // 투표 하나의 응답을 못 받아도 나머지는 보여 줍니다. 못 받은 투표는 했다고도 안 했다고도 하지 않습니다.
+  return Promise.all(items.map(async (proposal) => ({ proposal, ...(await loadVoted(proposal.id)) })));
+}
+
+function loadVoted(id) {
+  return service.vote(id).then(
+    (vote) => ({ voted: hasVoted(vote), error: null }),
+    (error) => ({ voted: null, error }),
   );
-  return {
-    pending: items.filter((_, index) => !voted[index]),
-    answered: items.filter((_, index) => voted[index]),
-  };
+}
+
+function Votes({ votes }) {
+  const [retried, setRetried] = useState({});
+  const [busy, setBusy] = useState(null);
+  const rows = votes.map((row) => (row.error && retried[row.proposal.id]) || row);
+  const pending = rows.filter(({ voted }) => voted === false);
+  const answered = rows.filter(({ voted }) => voted);
+  const failed = rows.filter(({ error }) => error);
+
+  async function retry(proposal) {
+    setBusy(proposal.id);
+    const result = await loadVoted(proposal.id);
+    setRetried((previous) => ({ ...previous, [proposal.id]: { proposal, ...result } }));
+    setBusy(null);
+  }
+  return (
+    <>
+      <section className="panel">
+        <h2>일정 투표할 수업 <small>{pending.length}건</small></h2>
+        {pending.map(({ proposal }) => <VoteRow key={proposal.id} proposal={proposal} />)}
+        {!pending.length && !failed.length && (
+          <p className="panel-empty">
+            {answered.length
+              ? "진행 중인 투표에 모두 응답했어요."
+              : "지금 진행 중인 일정 투표가 없어요."}
+          </p>
+        )}
+        {failed.map(({ proposal, error }) => (
+          <div className="activity-row" key={proposal.id}>
+            <Thumb p={proposal} />
+            <div>
+              <h3><Link to={`/proposals/${proposal.id}`}>{proposal.title}</Link></h3>
+              <small className="row-error" role="alert">내 응답을 불러오지 못했어요. {error.message}</small>
+            </div>
+            <button
+              type="button"
+              className="quiet"
+              aria-label={`${proposal.title} 다시 시도`}
+              disabled={busy !== null}
+              onClick={() => retry(proposal)}
+            >
+              {busy === proposal.id ? "확인 중…" : "다시 시도"}
+            </button>
+          </div>
+        ))}
+      </section>
+      {answered.length > 0 && (
+        <section className="panel">
+          <h2>응답한 투표 <small>{answered.length}건</small></h2>
+          {answered.map(({ proposal }) => <VoteRow key={proposal.id} proposal={proposal} voted />)}
+        </section>
+      )}
+    </>
+  );
 }
 
 function VoteRow({ proposal, voted = false }) {
@@ -1234,14 +1297,25 @@ function ActivityGroup({ title, items, empty }) {
   );
 }
 
-// 신청한 수업에는 시간이 없어서 개설 수업 목록과 맞춰 요일별로 묶습니다.
+// 요일은 신청 기록의 시간으로 정합니다. 수업 목록은 그림을 고를 분류를 얻는 데만 씁니다.
 async function loadMyTimetable() {
-  const [enrollments, courses] = await Promise.all([service.enrollments(), service.courses()]);
+  const [enrollments, open] = await Promise.all([
+    service.enrollments(),
+    service.courses().catch(() => ({ items: [] })),
+  ]);
+  const mine = enrollments.items.filter((enrollment) => enrollmentState(enrollment) !== "ENDED");
+  const courses = await loadMyCourses(open.items, mine);
   return groupByDay(
-    enrollments.items.map((enrollment) => ({
-      ...courses.items.find(({ id }) => id === enrollment.proposalId),
-      ...enrollment,
-    })),
+    mine.map((enrollment) => {
+      const course = courses.find(({ id }) => id === enrollment.proposalId);
+      return {
+        ...course,
+        ...enrollment,
+        courseTime: enrollment.courseTime ?? course?.courseTime,
+        stateLabel: enrollmentLabel(enrollment),
+        state: enrollmentState(enrollment),
+      };
+    }),
   );
 }
 
@@ -1267,30 +1341,7 @@ export function My() {
       <div className="activity-layout">
         <div>
           <Resource resource={votes}>
-            {({ pending, answered }) => (
-              <>
-                <section className="panel">
-                  <h2>일정 투표할 수업 <small>{pending.length}건</small></h2>
-                  {pending.length ? (
-                    pending.map((proposal) => <VoteRow key={proposal.id} proposal={proposal} />)
-                  ) : (
-                    <p className="panel-empty">
-                      {answered.length
-                        ? "진행 중인 투표에 모두 응답했어요."
-                        : "지금 진행 중인 일정 투표가 없어요."}
-                    </p>
-                  )}
-                </section>
-                {answered.length > 0 && (
-                  <section className="panel">
-                    <h2>응답한 투표 <small>{answered.length}건</small></h2>
-                    {answered.map((proposal) => (
-                      <VoteRow key={proposal.id} proposal={proposal} voted />
-                    ))}
-                  </section>
-                )}
-              </>
-            )}
+            {(items) => <Votes votes={items} />}
           </Resource>
           <Resource resource={r}>
             {([interests, proposals]) => (
@@ -1322,8 +1373,11 @@ export function My() {
                         {items.length ? (
                           items.map((course) => (
                             <Link to={`/proposals/${course.proposalId}`} key={course.id}>
-                              {course.category && <Thumb p={course} />}
-                              {course.title}
+                              <Thumb p={course} />
+                              <span>
+                                {course.title}
+                                <small className={`enroll-state ${course.state}`}>{course.stateLabel}</small>
+                              </span>
                             </Link>
                           ))
                         ) : (

@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { service } from "../lib/service";
 import { Auth, Dialog, ErrorBox, Notice, Resource, date, useResource, useTitle } from "../ui";
 
@@ -13,6 +13,8 @@ const targets = [
 export function Admin() {
   useTitle("가입 관리");
   const { user } = useContext(Auth);
+  // 승인하면 대기 목록과 계정 목록이 함께 바뀝니다.
+  const [changes, setChanges] = useState(0);
   return (
     <section>
       <div className="page-heading">
@@ -23,8 +25,8 @@ export function Admin() {
       </div>
       <div className="admin-layout">
         <div className="admin-main">
-          <PendingUsers />
-          <Accounts />
+          <PendingUsers onChange={() => setChanges((count) => count + 1)} />
+          <Accounts changes={changes} />
         </div>
         {/* 인증번호는 학교 관리자만 만들 수 있습니다. */}
         {user.role === "SUPER_ADMIN" && <SignupCodes />}
@@ -33,12 +35,16 @@ export function Admin() {
   );
 }
 
-function PendingUsers() {
+// 서버가 한 번에 승인하는 최대 인원
+const batchSize = 100;
+
+function PendingUsers({ onChange }) {
   const users = useResource(() => service.pendingUsers());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(null);
   const [rejecting, setRejecting] = useState(null);
+  const [approving, setApproving] = useState(null);
 
   async function run(action, done) {
     setBusy(true);
@@ -48,11 +54,13 @@ function PendingUsers() {
       await action();
       setMessage(done);
       setRejecting(null);
+      setApproving(null);
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
       users.reload();
+      onChange();
     }
   }
 
@@ -69,20 +77,17 @@ function PendingUsers() {
                   type="button"
                   className="small"
                   disabled={busy}
-                  onClick={() =>
-                    // 서버는 한 번에 100명까지 받습니다.
-                    run(
-                      () => service.approveUsers(items.slice(0, 100).map(({ id }) => id)),
-                      `${Math.min(items.length, 100)}명을 승인했어요.`,
-                    )
-                  }
+                  onClick={() => {
+                    setError(null);
+                    setApproving({ people: items.slice(0, batchSize), left: Math.max(0, items.length - batchSize) });
+                  }}
                 >
-                  모두 승인
+                  {items.length > batchSize ? `${batchSize}명 승인` : "모두 승인"}
                 </button>
               )}
             </div>
             <div role="status">{message && <p className="success">{message}</p>}</div>
-            {error && !rejecting && <ErrorBox error={error} />}
+            {error && !rejecting && !approving && <ErrorBox error={error} />}
             {items.length ? (
               <ul className="applicants">
                 {items.map((person) => (
@@ -127,6 +132,38 @@ function PendingUsers() {
         )}
       </Resource>
       <Dialog
+        open={approving !== null}
+        onClose={() => setApproving(null)}
+        title={`${approving?.people.length ?? 0}명의 가입을 승인할까요?`}
+      >
+        <p>
+          {approving?.left > 0
+            ? `한 번에 ${batchSize}명까지 승인할 수 있어요. 대기 중인 ${approving.people.length + approving.left}명 중 먼저 신청한 ${approving.people.length}명을 승인하고, ${approving.left}명은 대기 목록에 남아요.`
+            : "승인하면 바로 로그인할 수 있어요. 모르는 사람이 없는지 확인해 주세요."}
+        </p>
+        <ul className="approval-list" tabIndex={0} aria-label="승인할 사람">
+          {approving?.people.map((person) => (
+            <li key={person.id}><b>{person.name}</b> {describe(person)} · {person.username}</li>
+          ))}
+        </ul>
+        {error && <ErrorBox error={error} />}
+        <div className="form-actions">
+          <button type="button" className="quiet" onClick={() => setApproving(null)}>취소</button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(
+                () => service.approveUsers(approving.people.map(({ id }) => id)),
+                `${approving.people.length}명을 승인했어요.${approving.left ? ` ${approving.left}명이 남았어요.` : ""}`,
+              )
+            }
+          >
+            {busy ? "승인 중…" : `${approving?.people.length ?? 0}명 승인하기`}
+          </button>
+        </div>
+      </Dialog>
+      <Dialog
         open={rejecting !== null}
         onClose={() => setRejecting(null)}
         title={`${rejecting?.name ?? ""}님의 가입을 거절할까요?`}
@@ -155,13 +192,21 @@ function PendingUsers() {
   );
 }
 
-function Accounts() {
+function countAccounts(items) {
+  const stopped = items.filter(({ status }) => status === "SUSPENDED").length;
+  return `이용 중 ${items.length - stopped}명${stopped ? ` · 정지 ${stopped}명` : ""}`;
+}
+
+function Accounts({ changes }) {
   const [query, setQuery] = useState("");
   const accounts = useResource(() => service.accounts(query), [query]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(null);
   const [stopping, setStopping] = useState(null);
+  useEffect(() => {
+    if (changes) accounts.reload();
+  }, [changes]);
   const [temporary, setTemporary] = useState(null);
 
   async function run(action, done) {
@@ -182,7 +227,7 @@ function Accounts() {
   return (
     <section className="panel">
       <div className="admin-heading">
-        <h2>계정 {accounts.data && <small>{accounts.data.items.length}명</small>}</h2>
+        <h2>계정 {accounts.data && <small>{countAccounts(accounts.data.items)}</small>}</h2>
         <form
           className="inline-input"
           role="search"

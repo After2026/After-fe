@@ -12,7 +12,7 @@ export default function PosterWall({ count = samples.length }) {
   return (
     <div className="poster-wall" aria-hidden="true">
       {samples.slice(0, count).map((sample) => (
-        <Poster key={sample.title} p={sample} />
+        <Poster key={sample.title} p={sample} sample />
       ))}
     </div>
   );

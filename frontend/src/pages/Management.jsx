@@ -4,6 +4,7 @@ import { service, demoMode, enrollmentWindow } from "../lib/service";
 import PosterArt from "../PosterArt";
 import { clockTime, groupByDay, isEnrollmentOpen, slotLabel, timeLabel } from "../lib/enrollmentSchedule";
 import { isConfirmedCourse, isPending } from "../lib/proposal";
+import { enrollmentState, isHeld, withMyCourses } from "../lib/enrollment";
 import {
   Back,
   Icon,
@@ -166,8 +167,23 @@ function EnrollmentBanner({ now }) {
   );
 }
 
-function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, busy, onAct }) {
+// 신청 목록에서 빠진 내 수업(이미 시작한 수업)의 분류와 선생님은 상세에서 가져옵니다. 못 받아도 시간표는 보여 줍니다.
+export async function loadMyCourses(courses, enrollments) {
+  const missing = enrollments.filter(
+    (enrollment) => isHeld(enrollment) && !courses.some(({ id }) => id === enrollment.proposalId),
+  );
+  const details = await Promise.all(
+    missing.map(({ proposalId }) => service.detail(proposalId).catch(() => null)),
+  );
+  return withMyCourses(courses, enrollments, details);
+}
+
+const stamps = { PENDING: ["접수", "대기"], CONFIRMED: ["수강", "확정"] };
+
+function EnrollmentTicket({ course, enrollment, interested, open, full, overlaps, busy, onAct }) {
   const { user } = useContext(Auth);
+  const enrolled = enrollment && isHeld(enrollment) ? enrollment : null;
+  const state = enrollment && enrollmentState(enrollment);
   const seats = Math.max(0, course.capacity - (course.enrollmentCount || 0));
   const otherGrade =
     user.grade && course.targetGrades?.length > 0 && !course.targetGrades.includes(user.grade);
@@ -184,14 +200,19 @@ function EnrollmentTicket({ course, enrolled, interested, open, full, overlaps, 
     <article className="enroll-ticket">
       <Link to={`/proposals/${course.id}`}>
         <Poster p={course} />
-        {enrolled && <span className="enroll-stamp">신청<br />완료</span>}
+        {enrolled && (
+          <span className={`enroll-stamp ${state}`}>{stamps[state][0]}<br />{stamps[state][1]}</span>
+        )}
       </Link>
       <p className="enroll-time">{clockTime(course.courseTime) || "시간 미정"}</p>
       <p className="muted">
         {course.instructorName ? `${course.instructorName} 선생님` : "담당 선생님 미정"}
         {interested && <><span className="dot"> · </span><em>관심 표시함</em></>}
       </p>
-      {open && (
+      {state === "PENDING" && <p className="muted">자리가 정해지면 수강 확정으로 바뀌어요.</p>}
+      {state === "REJECTED" && <p className="enroll-rejected">지난 신청은 배정되지 않았어요.</p>}
+      {course.listed === false && <p className="muted">이미 시작한 수업이라 취소할 수 없어요.</p>}
+      {open && course.listed !== false && (
         <>
           <p className="enroll-seats">
             <b>{seats}</b>자리 남음 <small>/ {course.capacity}명</small>
@@ -220,6 +241,10 @@ export function Enrollments() {
       service.courses(),
       service.enrollments(),
       service.myInterests(),
+    ]).then(async ([courses, enrollments, interests]) => [
+      { items: await loadMyCourses(courses.items, enrollments.items) },
+      enrollments,
+      interests,
     ]),
   );
   const [busy, setBusy] = useState(null);
@@ -235,11 +260,17 @@ export function Enrollments() {
     setError(null);
     setMessage("");
     try {
-      if (enrollment) await service.cancelEnrollment(enrollment.id);
-      else await service.enroll(course.id);
-      setMessage(
-        enrollment ? `‘${course.title}’ 신청을 취소했어요.` : `‘${course.title}’ 수업을 신청했어요.`,
-      );
+      if (enrollment) {
+        await service.cancelEnrollment(enrollment.id);
+        setMessage(`‘${course.title}’ 신청을 취소했어요.`);
+      } else {
+        const created = await service.enroll(course.id);
+        setMessage(
+          created?.status === "PENDING"
+            ? `‘${course.title}’ 신청을 접수했어요. 아직 확정은 아니에요.`
+            : `‘${course.title}’ 수강이 확정됐어요.`,
+        );
+      }
       r.reload();
     } catch (e) {
       setError(e);
@@ -254,14 +285,17 @@ export function Enrollments() {
       <Resource resource={r}>
         {([courses, enrollments, interests]) => {
           const days = groupByDay(courses.items);
+          const held = enrollments.items.filter(isHeld);
+          const pendingCount = held.filter((e) => enrollmentState(e) === "PENDING").length;
           const waiting = interests.items.filter(isPending);
           return (
             <>
               <div className="enroll-summary">
                 <h2>{open ? "시간표에서 골라 신청하세요" : "이번 학기 시간표"}</h2>
-                {(open || enrollments.items.length > 0) && (
+                {(open || held.length > 0) && (
                   <p>
-                    내 신청 <b>{enrollments.items.length}{demoMode ? "/2" : "개"}</b>
+                    수강 확정 <b>{held.length - pendingCount}{demoMode ? "/2" : "개"}</b>
+                    {pendingCount > 0 && <> · 접수 대기 <b>{pendingCount}개</b></>}
                   </p>
                 )}
               </div>
@@ -273,7 +307,7 @@ export function Enrollments() {
                 <div className="enroll-week">
                   {days.map(({ day, items }) => {
                     const chosen = items.some((c) =>
-                      enrollments.items.some((e) => e.proposalId === c.id),
+                      held.some((e) => e.proposalId === c.id),
                     );
                     return (
                       <section
@@ -287,16 +321,15 @@ export function Enrollments() {
                             <EnrollmentTicket
                               key={c.id}
                               course={c}
-                              enrolled={enrollments.items.find((e) => e.proposalId === c.id)}
+                              enrollment={enrollments.items.find((e) => e.proposalId === c.id)}
                               interested={interests.items.some((p) => p.id === c.id)}
                               open={open}
-                              full={demoMode && enrollments.items.length >= 2}
-                              overlaps={courses.items.some(
-                                (other) =>
-                                  other.id !== c.id &&
-                                  other.courseTime &&
-                                  other.courseTime === c.courseTime &&
-                                  enrollments.items.some((e) => e.proposalId === other.id),
+                              full={demoMode && held.length >= 2}
+                              overlaps={held.some(
+                                (e) =>
+                                  e.proposalId !== c.id &&
+                                  e.courseTime &&
+                                  timeLabel(e.courseTime) === timeLabel(c.courseTime),
                               )}
                               busy={busy}
                               onAct={act}
@@ -388,7 +421,7 @@ export function Teacher() {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <section className={chosen ? "teacher-page chosen" : "teacher-page"}>
+    <section className={selected !== null ? "teacher-page chosen" : "teacher-page"}>
       <div className="page-heading">
         <div>
           <h1>제안 접수 및 일정 확정</h1>
@@ -402,8 +435,10 @@ export function Teacher() {
           const groups = teacherStages
             .map((stage) => [stage, items.filter((proposal) => teacherStage(proposal, now) === stage)])
             .filter(([, proposals]) => proposals.length);
-          const current = chosen ?? groups[0]?.[1][0];
-          if (!current) {
+          // 주소의 제안이 내 목록에 없으면 다른 제안을 대신 보여 주지 않습니다. 엉뚱한 수업을 맡게 됩니다.
+          const missing = selected !== null && !chosen;
+          const current = missing ? null : (chosen ?? groups[0]?.[1][0]);
+          if (!current && !missing) {
             return (
               <Notice as="h2" title="지금은 처리할 제안이 없어요" art="stamp">
                 학생이 새 수업을 제안하면 여기에 올라와요.
@@ -412,7 +447,7 @@ export function Teacher() {
           }
           return (
             <div className="review-layout">
-              <nav aria-label="제안 목록">
+              {groups.length > 0 && <nav aria-label="제안 목록">
                 {groups.map(([stage, proposals]) => (
                   <section key={stage}>
                     <h2>{stage} <small>{proposals.length}</small></h2>
@@ -420,7 +455,7 @@ export function Teacher() {
                       <Link
                         className="review-item"
                         to={`?id=${proposal.id}`}
-                        aria-current={proposal.id === current.id || undefined}
+                        aria-current={proposal.id === current?.id || undefined}
                         onClick={() => setMessage("")}
                         key={proposal.id}
                       >
@@ -434,8 +469,8 @@ export function Teacher() {
                     ))}
                   </section>
                 ))}
-              </nav>
-              <TeacherProposal
+              </nav>}
+              {missing ? <MissingProposal /> : <TeacherProposal
                 key={current.id}
                 proposal={current}
                 stage={teacherStage(current, now)}
@@ -446,12 +481,26 @@ export function Teacher() {
                   setMessage(text);
                   queue.reload();
                 }}
-              />
+              />}
             </div>
           );
         }}
       </Resource>
     </section>
+  );
+}
+
+function MissingProposal() {
+  return (
+    <div className="review-detail" role="alert">
+      <Notice
+        as="h2"
+        title="이 제안을 찾을 수 없어요"
+        actions={<Link className="button" to="/teacher">제안 목록 보기</Link>}
+      >
+        주소가 잘못됐거나, 삭제됐거나, 다른 선생님이 맡은 제안이에요.
+      </Notice>
+    </div>
   );
 }
 
