@@ -14,12 +14,12 @@
   --ink: #1b1c1e;
   --ink-2: #4d5057;
   --ink-3: #686c75;
-  --blue: #2446c8;
-  --blue-dark: #1a3499;
-  --blue-tint: #e4eafc;
-  --blue-soft: #cfd9fa;
-  --green: #1c7a4d;
-  --red: #c0342b;
+  --blue: #3b5488;
+  --blue-dark: #2d4270;
+  --blue-tint: #e8ecf4;
+  --blue-soft: #d6deec;
+  --green: #3a6e54;
+  --red: #a8423a;
   --radius: 6px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
@@ -39,11 +39,11 @@
 }
 
 /* 분류마다 바탕색 하나와 그림에 쓰는 색 셋(PosterArt). 나머지 화면은 파랑 하나만 강조색으로 씁니다. */
-.cat-IT { --bg: #14235c; --fg: #fff; --art-1: #ffd84a; --art-2: #7f9cf5; --art-3: #f6f1e4; }
-.cat-SUBJECT { --bg: #0e6b4c; --fg: #fff; --art-1: #ffd84a; --art-2: #f6f1e4; --art-3: #ff8a5c; }
-.cat-ARTS_PE { --bg: #ff6f43; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #fff; --art-3: #ffd84a; }
-.cat-CAREER { --bg: #ffc928; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #d93a1f; --art-3: #fff; }
-.cat-ETC { --bg: #cdd2db; --fg: #1b1c1e; --art-1: #2446c8; --art-2: #fff; --art-3: #ffc928; }
+.cat-IT { --bg: #28344f; --fg: #fff; --art-1: #e9c978; --art-2: #93a6cc; --art-3: #f0ece1; }
+.cat-SUBJECT { --bg: #47695a; --fg: #fff; --art-1: #e9c978; --art-2: #f0ece1; --art-3: #d79c80; }
+.cat-ARTS_PE { --bg: #d08f74; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #fff; --art-3: #e9c978; }
+.cat-CAREER { --bg: #e2c078; --fg: #1b1c1e; --art-1: #1b1c1e; --art-2: #b25a45; --art-3: #fff; }
+.cat-ETC { --bg: #d2d5d9; --fg: #1b1c1e; --art-1: #3b5488; --art-2: #fff; --art-3: #e2c078; }
 .poster, .thumb, .detail-banner, .course-thumb { background: var(--bg); color: var(--fg); overflow: hidden; }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -92,7 +92,7 @@ button.quiet, .button.quiet { background: var(--paper); border-color: var(--line
 button.danger { background: var(--paper); border-color: var(--red); color: var(--red); }
 button.danger.solid { background: var(--red); color: #fff; }
 @media (hover: hover) { button.danger:hover { background: var(--red); color: #fff; } }
-@media (hover: hover) { button.danger.solid:hover { background: #9c2720; border-color: #9c2720; } }
+@media (hover: hover) { button.danger.solid:hover { background: #8a352e; border-color: #8a352e; } }
 button:disabled, button:disabled:hover { background: #e6e8ec; border-color: #e6e8ec; color: var(--ink-3); cursor: not-allowed; }
 .button.small, button.small { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 .block { width: 100%; }
@@ -107,7 +107,7 @@ button.link-button { min-height: 32px; padding: 0; border: 0; background: none; 
 .site-header { background: var(--blue); color: #fff; }
 .header-inner { display: flex; align-items: center; gap: 36px; max-width: 1168px; min-height: 76px; margin: 0 auto; padding: 0 24px; }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.brand svg { flex: none; width: 20px; height: 32px; fill: #ffd84a; shape-rendering: crispEdges; }
+.brand svg { flex: none; width: 20px; height: 32px; fill: #e9c978; shape-rendering: crispEdges; }
 .brand strong { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
 .brand span { color: rgba(255, 255, 255, 0.82); font-size: 14px; }
 .site-header nav + .account, .site-header nav { align-self: stretch; }
@@ -131,13 +131,13 @@ button.link-button { min-height: 32px; padding: 0; border: 0; background: none; 
 @media (hover: hover) { .profile:hover b { text-decoration: underline; text-underline-offset: 4px; } }
 
 /* 체험 모드 역할 전환 */
-.demo-bar { background: #14235c; color: #fff; }
+.demo-bar { background: #28344f; color: #fff; }
 .demo-bar > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1168px; min-height: 52px; margin: 0 auto; padding: 0 24px; }
 .demo-bar p { font-size: 14px; font-weight: 700; white-space: nowrap; }
 .demo-bar p span { color: rgba(255, 255, 255, 0.8); font-weight: 400; }
 .role-switch { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 8px; background: rgba(255, 255, 255, 0.14); }
 .role-switch button { min-height: 34px; padding: 0 16px; border: 0; border-radius: 5px; background: none; color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; }
-.role-switch button[aria-pressed="true"] { background: #ffd84a; color: var(--ink); font-weight: 700; cursor: default; }
+.role-switch button[aria-pressed="true"] { background: #e9c978; color: var(--ink); font-weight: 700; cursor: default; }
 @media (hover: hover) { .role-switch button[aria-pressed="false"]:hover { background: rgba(255, 255, 255, 0.14); } }
 .role-switch button:focus-visible { outline-color: #fff; }
 .notification-bell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; }
@@ -167,10 +167,10 @@ main { flex: 1 0 auto; width: 100%; max-width: 1168px; margin: 0 auto; padding: 
 .mini-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .warning, .success, .error { padding: 12px 16px; border-radius: var(--radius); font-size: 15px; }
-.warning { background: #fff0c2; }
+.warning { background: #f5ebd0; }
 .warning ul { margin-top: 4px; }
-.success { background: #dff1e6; color: #14593a; }
-.error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: #fbe6e3; color: #a3271f; }
+.success { background: #e3ece6; color: #2f5744; }
+.error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: #f4e5e2; color: #8f3a33; }
 main > .error, .page-heading + .error, [role="status"] > .success { margin-bottom: 16px; }
 .error button { min-height: 36px; padding: 4px 12px; font-size: 14px; }
 .tag { font-size: 14px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
@@ -442,7 +442,7 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 @media (hover: hover) { .vote-option:hover { background: #e2e4e9; } }
 .vote-option:has(:checked) :is(.mark, small) { color: inherit; }
 .vote-option.AVAILABLE:has(:checked) { background: var(--blue); color: #fff; }
-.vote-option.ADJUSTABLE:has(:checked) { background: #b5c4f7; color: #14235c; }
+.vote-option.ADJUSTABLE:has(:checked) { background: #bac6de; color: #28344f; }
 .vote-option.UNAVAILABLE:has(:checked) { background: #4d5057; color: #fff; }
 .vote-option:has(:disabled) { cursor: not-allowed; }
 .vote-option:has(:disabled):not(:has(:checked)) { background: var(--shade); opacity: 0.6; }
@@ -457,7 +457,7 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 .stacked-bar { display: flex; gap: 2px; height: 16px; margin: 10px 0; border-radius: 3px; overflow: hidden; }
 .stacked-bar span { flex-basis: 0; }
 .stacked-bar .AVAILABLE { background: var(--blue); }
-.stacked-bar .ADJUSTABLE { background: #a9baf3; }
+.stacked-bar .ADJUSTABLE { background: #a7b5d3; }
 .stacked-bar .UNAVAILABLE { background: #b9bdc6; }
 .slot-result ul { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--ink-2); font-size: 14px; }
 .slot-result li { display: flex; align-items: center; gap: 6px; }
@@ -529,10 +529,10 @@ button.filter-toggle[aria-expanded="true"] { border-color: var(--ink); backgroun
 
 /* 수강신청: 요일별 시간표에서 고릅니다 */
 .enroll-banner { display: flex; align-items: center; gap: 24px; margin-bottom: 40px; padding: 28px 32px; border-radius: 8px; background: var(--blue-soft); }
-.enroll-banner.open { background: #ffc928; }
+.enroll-banner.open { background: #e2c078; }
 .enroll-banner h1 + p { margin-top: 4px; font-size: 18px; font-weight: 600; }
 .calendar-leaf { flex: none; width: 104px; border-radius: 6px; background: var(--paper); text-align: center; overflow: hidden; rotate: -4deg; }
-.calendar-leaf span { display: block; padding: 4px 0; background: #d93a1f; color: #fff; font-size: 14px; font-weight: 700; }
+.calendar-leaf span { display: block; padding: 4px 0; background: #b25a45; color: #fff; font-size: 14px; font-weight: 700; }
 .calendar-leaf b { display: block; padding: 6px 0 10px; font-size: 52px; font-weight: 800; line-height: 57px; letter-spacing: -0.03em; }
 .calendar-leaf.undecided b { font-size: 30px; }
 .enroll-left { margin-left: auto; font-size: 15px; font-weight: 600; text-align: right; }
