@@ -84,6 +84,55 @@ function deadline(days) {
   const day = new Date(Date.now() + (days * 24 + 9) * 3600000).toISOString().slice(0, 10);
   return new Date(`${day}T18:00:00+09:00`).toISOString();
 }
+// 선생님 체험에서 바로 접수해 볼 수 있는, 갓 올라온 제안
+const newProposals = [
+  {
+    title: "교내 식물 도감 만들기",
+    category: "SUBJECT",
+    description: "학교에 사는 식물을 찾아 관찰하고, 사진과 설명을 모아 도감 한 권을 만들어요.",
+    activityPlan: "1~2주차: 식물 관찰하고 기록하기\n3~6주차: 종류별로 조사하기\n7~8주차: 도감으로 엮기",
+    targetGrades: [1, 2, 3],
+    capacity: 16,
+    interestCount: 5,
+    proposerName: "오지안",
+  },
+  {
+    title: "피아노로 한 곡 완주하기",
+    category: "ARTS_PE",
+    description: "악보 읽는 법부터 배워서 좋아하는 노래 한 곡을 끝까지 연주해요.",
+    activityPlan: "1~3주차: 악보 읽기와 기본 반주\n4~6주차: 곡을 나눠 연습하기\n7~8주차: 한 곡씩 연주하기",
+    targetGrades: [1, 2],
+    capacity: 12,
+    interestCount: 11,
+    proposerName: "강유진",
+  },
+  {
+    title: "단편영화 찍어 보기",
+    category: "ARTS_PE",
+    description: "시나리오를 쓰고 역할을 나눠서 5분짜리 단편영화를 함께 만들어요.",
+    activityPlan: "1~2주차: 시나리오 쓰기\n3~5주차: 촬영하기\n6~8주차: 편집하고 상영하기",
+    targetGrades: [1, 2, 3],
+    capacity: 20,
+    interestCount: 8,
+    proposerName: "서민재",
+  },
+];
+// 예전에 저장된 체험에도 한 번만 넣습니다. 번호는 이미 있는 제안과 겹치지 않게 이어 붙입니다.
+function addNewProposals(state) {
+  if (state.newProposalsAdded) return state;
+  let id = Math.max(0, ...state.proposals.map((proposal) => proposal.id));
+  for (const proposal of newProposals) {
+    state.proposals.push({
+      ...proposal,
+      id: ++id,
+      status: "SURVEYING",
+      awaitingTeacher: true,
+      instructorType: "INTERNAL",
+    });
+  }
+  state.newProposalsAdded = true;
+  return state;
+}
 export function seed() {
   const proposals = [
     {
@@ -182,7 +231,7 @@ export function seed() {
       proposerName: "이하은",
     },
   ];
-  return {
+  return addNewProposals({
     proposals: proposals.map((proposal) => ({
       ...proposal,
       instructorType: sampleInstructorType(proposal.id),
@@ -191,7 +240,7 @@ export function seed() {
     interests: { 2: { intentLevel: 2, comment: "" } },
     votes: {},
     interestCountsExcludeProposer: true,
-  };
+  });
 }
 export function createDemo(
   storage = localStorage,
@@ -259,7 +308,7 @@ export function createDemo(
           Object.assign(slot, schoolTimeSlots.find(({ id, day }) => id === slot.id && day === slot.day));
         }
       }
-      return s;
+      return addNewProposals(s);
     } catch {
       throw new Error(
         "체험 데이터를 읽지 못했어요. 브라우저 저장 공간을 확인해 주세요.",

@@ -230,3 +230,24 @@ test("old demo proposals drop the author's automatic interest without changing o
   assert.ok(!(await api.myInterests()).items.some((p) => p.id === id));
   assert.equal((await api.detail(1)).interestCount, 18);
 });
+
+test("a saved demo with nothing left to accept gets the new sample proposals once", async () => {
+  const storage = memory();
+  const api = createDemo(storage, memory(), { now: () => opensAt });
+  await api.startDemo();
+  const mine = await submitDraft(api);
+  const state = JSON.parse(storage.getItem("after.voting.v1"));
+  delete state.newProposalsAdded;
+  state.proposals = state.proposals.filter((p) => !p.awaitingTeacher);
+  for (const p of state.proposals) if (p.status === "SUBMITTED") p.status = "CONFIRMED";
+  storage.setItem("after.voting.v1", JSON.stringify(state));
+
+  await api.startTeacherDemo();
+  const waiting = async () => (await api.teacherProposals()).items.filter((p) => p.awaitingTeacher);
+  const added = await waiting();
+  assert.equal(added.length, 3);
+  assert.ok(added.every(({ id }) => id > mine));
+  const { items: [slot] } = await api.timeSlots();
+  await api.acceptProposal(added[0].id, { timeSlotIds: [slot.id], voteEndAt });
+  assert.equal((await waiting()).length, 2);
+});
